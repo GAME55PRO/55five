@@ -1,0 +1,171 @@
+index.php
+<?php
+// index.php
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Withdraw DANA - Digiflazz</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+            padding: 40px;
+        }
+        .box {
+            background: #fff;
+            padding: 20px;
+            max-width: 400px;
+            margin: auto;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,.1);
+        }
+        select, input, button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+        }
+        button {
+            background: #1abc9c;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>Withdraw ke DANA</h2>
+
+    <form action="withdraw.php" method="POST">
+        <label>No DANA</label>
+        <input type="text" name="target" placeholder="08xxxxxxxxxx" required>
+
+        <label>Pilih Nominal</label>
+        <select name="buyer_sku_code" required>
+            <?php
+            $username = "xalihag1G6vD";
+            $apikey   = "a0a6f469-fd11-5e6c-96a2-4cde525ec318";
+
+            $sign = md5($username . $apikey . "pricelist");
+
+            $post = json_encode([
+                "cmd" => "prepaid",
+                "username" => $username,
+                "sign" => $sign
+            ]);
+
+            $ch = curl_init("https://api.digiflazz.com/v1/price-list");
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $post,
+                CURLOPT_HTTPHEADER => ["Content-Type: application/json"]
+            ]);
+
+            $res = curl_exec($ch);
+            curl_close($ch);
+
+            $data = json_decode($res, true);
+
+            if (isset($data['data'])) {
+                foreach ($data['data'] as $item) {
+                    if (
+                        $item['category'] === 'E-Money' &&
+                        strtolower($item['brand']) === 'dana' &&
+                        $item['buyer_product_status'] === true
+                    ) {
+                        echo "<option value='{$item['buyer_sku_code']}'>
+                            {$item['product_name']} - Rp" . number_format($item['price']) . "
+                        </option>";
+                    }
+                }
+            }
+            ?>
+        </select>
+
+        <button type="submit">Withdraw Sekarang</button>
+    </form>
+</div>
+
+</body>
+</html>
+
+
+
+withdraw.php
+<?php
+// withdraw.php
+
+$username = "xalihag1G6vD";
+$apikey   = "a0a6f469-fd11-5e6c-96a2-4cde525ec318";
+
+$target = $_POST['target'] ?? '';
+$sku    = $_POST['buyer_sku_code'] ?? '';
+
+if (!$target || !$sku) {
+    die("Data tidak lengkap");
+}
+
+// generate ref_id unik
+$ref_id = "WD" . time();
+
+// signature transaksi
+$sign = md5($username . $apikey . $ref_id);
+
+$post = json_encode([
+    "username" => $username,
+    "buyer_sku_code" => $sku,
+    "customer_no" => $target,
+    "ref_id" => $ref_id,
+    "sign" => $sign
+]);
+
+$ch = curl_init("https://api.digiflazz.com/v1/transaction");
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_POSTFIELDS => $post,
+    CURLOPT_HTTPHEADER => ["Content-Type: application/json"]
+]);
+
+$response = curl_exec($ch);
+curl_close($ch);
+
+$result = json_decode($response, true);
+
+echo "<pre>";
+print_r($result);
+echo "</pre>";
+
+// OPTIONAL: cek status
+if (isset($result['data']['status'])) {
+
+    sleep(2);
+
+    $sign_status = md5($username . $apikey . $ref_id);
+
+    $status_post = json_encode([
+        "username" => $username,
+        "ref_id" => $ref_id,
+        "sign" => $sign_status
+    ]);
+
+    $ch = curl_init("https://api.digiflazz.com/v1/check-status");
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $status_post,
+        CURLOPT_HTTPHEADER => ["Content-Type: application/json"]
+    ]);
+
+    $status_res = curl_exec($ch);
+    curl_close($ch);
+
+    echo "<h3>Status Transaksi</h3>";
+    echo "<pre>";
+    print_r(json_decode($status_res, true));
+    echo "</pre>";
+}

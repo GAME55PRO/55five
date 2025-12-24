@@ -1,0 +1,690 @@
+deposit.php
+<?php
+// Memulai session untuk fitur saldo
+session_start();
+
+// Konfigurasi API AriePulsa
+define('API_URL', 'https://ariepulsa.my.id/api/qrisrealtime');
+define('API_KEY', 'Q1yAmTLnVqfmcVbZW8gYiDeu15WKTNf4');
+
+// Inisialisasi saldo jika belum ada
+if (!isset($_SESSION['balance'])) {
+    $_SESSION['balance'] = 0;
+}
+
+// Fungsi untuk melakukan request ke API menggunakan cURL
+function callAriePulsaAPI($params) {
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, API_URL);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+
+    $response = curl_exec($ch);
+    $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+
+    if ($err) {
+        return json_encode(['status' => false, 'data' => ['pesan' => "cURL Error #:" . $err]]);
+    }
+    if ($http_code !== 200) {
+         return json_encode(['status' => false, 'data' => ['pesan' => "HTTP Error Code: " . $http_code]]);
+    }
+    return $response;
+}
+
+// Logika untuk menangani request AJAX dari JavaScript
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_action'])) {
+    header('Content-Type: application/json');
+    $action = $_POST['ajax_action'];
+
+    if ($action === 'create_deposit') {
+        $jumlah = isset($_POST['jumlah']) ? (int)$_POST['jumlah'] : 0;
+        if ($jumlah < 100) {
+            echo json_encode(['status' => false, 'data' => ['pesan' => 'Nominal minimal adalah Rp100.']]);
+            exit;
+        }
+        $params = [
+            'api_key'      => API_KEY,
+            'action'       => 'get-deposit',
+            'jumlah'       => $jumlah,
+            'reff_id'      => 'REF-' . time() . '-' . rand(100, 999),
+            'kode_channel' => 'QRISREALTIME'
+        ];
+        $response = callAriePulsaAPI($params);
+        $result = json_decode($response, true);
+
+        if ($result && $result['status']) {
+            $_SESSION['deposit_amount_' . $result['data']['kode_deposit']] = $result['data']['saldo_didapat'];
+        }
+        echo $response;
+
+    } elseif ($action === 'check_status') {
+        $kode_deposit = isset($_POST['kode_deposit']) ? $_POST['kode_deposit'] : '';
+        if (empty($kode_deposit)) {
+            echo json_encode(['status' => false, 'data' => ['pesan' => 'Kode Deposit diperlukan.']]);
+            exit;
+        }
+        $params = [
+            'api_key'       => API_KEY,
+            'action'        => 'status-deposit',
+            'kode_deposit'  => $kode_deposit
+        ];
+        $response = callAriePulsaAPI($params);
+        $result = json_decode($response, true);
+
+        if ($result && $result['status'] && $result['data']['status'] === 'Success') {
+            $deposit_key = 'deposit_amount_' . $result['data']['kode_deposit'];
+            if (isset($_SESSION[$deposit_key])) {
+                $_SESSION['balance'] += $_SESSION[$deposit_key];
+                $result['data']['new_balance'] = $_SESSION['balance'];
+                unset($_SESSION[$deposit_key]);
+            }
+        }
+        echo json_encode($result);
+
+    } elseif ($action === 'cancel_deposit') {
+        $kode_deposit = isset($_POST['kode_deposit']) ? $_POST['kode_deposit'] : '';
+        if (empty($kode_deposit)) {
+            echo json_encode(['status' => false, 'data' => ['pesan' => 'Kode Deposit diperlukan.']]);
+            exit;
+        }
+        $params = [
+            'api_key'       => API_KEY,
+            'action'        => 'cancel-deposit',
+            'kode_deposit'  => $kode_deposit
+        ];
+        echo callAriePulsaAPI($params);
+    }
+    exit;
+}
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Topup QRIS Payment Gateway</title>
+    <style>
+        /* --- General Styling --- */
+        :root {
+            --bg-dark: #12121e;
+            --card-bg: #1c1c2a;
+            --gradient-start: #00bcd4;
+            --gradient-end: #673ab7;
+            --gold: #FFD700;
+            --text-color: #e0e0e0;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: #ffffff;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .balance-display {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            color: white;
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 25px;
+            font-size: 18px;
+            font-weight: bold;
+            box-shadow: 0 5px 15px rgba(0, 188, 212, 0.3);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #777;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        /* --- Form Section --- */
+        #formSection {
+            display: block;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+            text-align: left;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 600;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.2s;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* --- Payment Section --- */
+        #paymentSection {
+            display: none;
+        }
+
+        /* --- MEDIA CONTAINER (KOTAK KHUSUS UNTUK QRIS & ANIMASI) --- */
+        .media-container {
+            position: relative;
+            width: 100%; /* Mengikuti lebar container */
+            max-width: 350px; /* Maksimal lebar agar tidak terlalu besar */
+            height: 350px; /* Tinggi tetap untuk konsistensi */
+            margin: 20px auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f9f9f9;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        #qrisImage {
+            max-width: 90%; /* Agar ada sedikit margin */
+            max-height: 90%;
+            border-radius: 10px;
+            transition: opacity 0.5s ease-out;
+        }
+
+        /* --- Premium Success Animation --- */
+        .success-animation-wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #f9f9f9; /* Sama dengan background container */
+            display: none; /* Hidden by default */
+            justify-content: center;
+            align-items: center;
+        }
+
+        .stage {
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 30px 15px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .arc-container {
+            width: 120px; /* Diperkecil untuk muat di dalam kotak */
+            height: 120px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            display: grid;
+            place-items: center;
+            position: relative;
+            overflow: hidden;
+            transform: scale(0.1) translateY(20px);
+            opacity: 0;
+        }
+
+        .arc-container.fade-in {
+            animation: scale-in 400ms cubic-bezier(.17,.89,.32,1.27) forwards;
+        }
+
+        @keyframes scale-in {
+            0% { transform: scale(0.1) translateY(20px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        .arc-container::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, var(--gold) 0%, transparent 50%, var(--gold) 100%);
+            opacity: 0;
+            transition: opacity 0.5s;
+            transform: rotate(0deg);
+        }
+
+        .arc-container.glow::before {
+            opacity: 0.7;
+            animation: rotate-ring 1s linear infinite;
+        }
+
+        @keyframes rotate-ring {
+            to { transform: rotate(360deg); }
+        }
+
+        .check-svg {
+            width: 90px; /* Diperkecil */
+            height: 90px;
+            position: relative;
+            z-index: 10;
+        }
+
+        .check {
+            fill: none;
+            stroke: var(--gold);
+            stroke-width: 5; /* Diperkecil */
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 180;
+            stroke-dashoffset: 180;
+            opacity: 0;
+        }
+
+        .check.draw {
+            animation: check-draw 450ms cubic-bezier(.68,-0.55,.26,1.55) forwards;
+            opacity: 1;
+        }
+
+        @keyframes check-draw {
+            from { stroke-dashoffset: 180; }
+            to { stroke-dashoffset: 0; }
+        }
+
+        #check-layer1 { transition-delay: 0s; }
+        #check-layer2 { transition-delay: 50ms; }
+        #check-layer3 { transition-delay: 100ms; }
+
+        .message {
+            font-size: 18px; /* Diperkecil */
+            font-weight: 700;
+            margin-top: 20px;
+            color: var(--text-color);
+            opacity: 0;
+            transform: translateY(10px);
+            transition: opacity 400ms ease-out, transform 400ms ease-out;
+        }
+
+        .message.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .info-box {
+            background-color: #f5f5f5;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            text-align: left;
+        }
+
+        .info-box p {
+            margin: 5px 0;
+            color: #333;
+            font-size: 14px;
+        }
+
+        .info-box strong {
+            color: #555;
+        }
+
+        .status-text {
+            font-weight: bold;
+            padding: 5px 10px;
+            border-radius: 5px;
+            display: inline-block;
+        }
+
+        .status-pending { background-color: #fff3cd; color: #856404; }
+        .status-success { background-color: #d4edda; color: #155724; }
+        .status-error { background-color: #f8d7da; color: #721c24; }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .action-buttons .btn {
+            flex-grow: 1;
+        }
+        
+        .btn-secondary {
+            background-color: #6c757d;
+            color: white;
+        }
+        .btn-danger {
+            background-color: #dc3545;
+            color: white;
+        }
+
+        /* --- Error & Loading --- */
+        .error-message {
+            color: #dc3545;
+            margin-top: 15px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .loading {
+            display: none;
+            margin-top: 20px;
+        }
+
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #667eea;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="balance-display">
+            Saldo Anda: <strong>Rp <span id="currentBalance"><?php echo number_format($_SESSION['balance'], 0, ',', '.'); ?></span></strong>
+        </div>
+        
+        <h1>Topup QRIS</h1>
+        <p class="subtitle">Lakukan pembayaran dengan mudah menggunakan QRIS</p>
+
+        <!-- Section 1: Form Input Nominal -->
+        <div id="formSection">
+            <form id="qrisForm">
+                <div class="input-group">
+                    <label for="nominal">Masukkan Nominal (Rp)</label>
+                    <input type="number" id="nominal" name="nominal" placeholder="Minimal Rp 100" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="generateBtn">Buat QRIS</button>
+                <div class="error-message" id="errorMsg"></div>
+                <div class="loading" id="loadingSpinner"><div class="spinner"></div></div>
+            </form>
+        </div>
+
+        <!-- Section 2: Tampilan QRIS dan Detail Pembayaran -->
+        <div id="paymentSection">
+            <!-- KOTAK KHUSUS MEDIA -->
+            <div class="media-container">
+                <img id="qrisImage" src="" alt="QR Code">
+                <div class="success-animation-wrapper">
+                    <div class="stage">
+                        <div class="card">
+                            <div id="arc-container" class="arc-container">
+                                <svg viewBox="0 0 160 160" class="check-svg">
+                                    <path id="check-layer1" class="check gold-check" d="M38 80 L70 108 L122 55"/>
+                                    <path id="check-layer2" class="check gold-check" d="M38 80 L70 108 L122 55"/>
+                                    <path id="check-layer3" class="check gold-check" d="M38 80 L70 108 L122 55"/>
+                                </svg>
+                            </div>
+                            <div id="message" class="message">Pembayaran Berhasil</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="info-box">
+                <p><strong>Kode Deposit:</strong> <span id="kodeDeposit"></span></p>
+                <p><strong>Status:</strong> <span id="statusText" class="status-text status-pending">Pending</span></p>
+                <p><strong>Nominal:</strong> Rp <span id="nominalDisplay"></span></p>
+                <p><strong>Fee:</strong> Rp <span id="feeDisplay"></span></p>
+                <p><strong>Total Transfer:</strong> <strong style="color: #667eea;">Rp <span id="totalDisplay"></span></strong></p>
+            </div>
+
+            <div class="action-buttons">
+                <button class="btn btn-secondary" id="checkStatusBtn">Cek Status</button>
+                <button class="btn btn-danger" id="cancelBtn">Batalkan</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const formSection = document.getElementById('formSection');
+            const paymentSection = document.getElementById('paymentSection');
+            const qrisForm = document.getElementById('qrisForm');
+            const nominalInput = document.getElementById('nominal');
+            const errorMsg = document.getElementById('errorMsg');
+            const loadingSpinner = document.getElementById('loadingSpinner');
+            
+            const qrisImage = document.getElementById('qrisImage');
+            const successAnimationWrapper = document.querySelector('.success-animation-wrapper');
+            const arcContainer = document.getElementById('arc-container');
+            const message = document.getElementById('message');
+            
+            let kodeDepositValue = '';
+            let statusCheckInterval;
+
+            const show = (elem) => elem.style.display = 'block';
+            const hide = (elem) => elem.style.display = 'none';
+            const showError = (message) => { errorMsg.textContent = message; show(errorMsg); };
+
+            const fetchData = async (action, data = {}) => {
+                const formData = new FormData();
+                formData.append('ajax_action', action);
+                Object.keys(data).forEach(key => formData.append(key, data[key]));
+                try {
+                    const response = await fetch('<?php echo basename(__FILE__); ?>', { method: 'POST', body: formData });
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    return await response.json();
+                } catch (error) {
+                    console.error('Fetch Error:', error);
+                    return { status: false, data: { pesan: 'Terjadi kesalahan jaringan. Coba lagi.' } };
+                }
+            };
+
+            qrisForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                hide(errorMsg);
+                const nominal = parseInt(nominalInput.value);
+                if (isNaN(nominal) || nominal < 100) { showError('Nominal minimal adalah Rp100.'); return; }
+
+                show(loadingSpinner);
+                document.getElementById('generateBtn').disabled = true;
+                const result = await fetchData('create_deposit', { jumlah: nominal });
+                
+                hide(loadingSpinner);
+                document.getElementById('generateBtn').disabled = false;
+
+                if (result.status) {
+                    const data = result.data;
+                    kodeDepositValue = data.kode_deposit;
+                    document.getElementById('kodeDeposit').textContent = data.kode_deposit;
+                    document.getElementById('nominalDisplay').textContent = parseInt(data.nominal).toLocaleString('id-ID');
+                    document.getElementById('feeDisplay').textContent = parseInt(data.fee).toLocaleString('id-ID');
+                    document.getElementById('totalDisplay').textContent = parseInt(data.jumlah_transfer).toLocaleString('id-ID');
+                    qrisImage.src = data.link_qr;
+
+                    hide(formSection);
+                    show(paymentSection);
+                    startStatusChecker();
+                } else {
+                    showError(result.data.pesan || 'Gagal membuat QRIS. Silakan coba lagi.');
+                }
+            });
+
+            const startStatusChecker = () => { statusCheckInterval = setInterval(checkStatus, 5000); };
+            const stopStatusChecker = () => { clearInterval(statusCheckInterval); };
+            
+            const checkStatus = async () => {
+                if (!kodeDepositValue) return;
+                const result = await fetchData('check_status', { kode_deposit: kodeDepositValue });
+                const statusTextEl = document.getElementById('statusText');
+
+                if (result.status) {
+                    const status = result.data.status;
+                    statusTextEl.textContent = status;
+                    statusTextEl.className = 'status-text';
+                    if (status === 'Success') {
+                        statusTextEl.classList.add('status-success');
+                        triggerSuccessAnimation();
+                        stopStatusChecker();
+                        if (result.data.new_balance !== undefined) {
+                            document.getElementById('currentBalance').textContent = parseInt(result.data.new_balance).toLocaleString('id-ID');
+                        }
+                    } else if (status === 'Pending') {
+                        statusTextEl.classList.add('status-pending');
+                    } else if (status === 'Error') {
+                        statusTextEl.classList.add('status-error');
+                        showError('Pembayaran gagal atau kadaluarsa.');
+                        stopStatusChecker();
+                    }
+                } else {
+                    console.error('Status check failed:', result.data.pesan);
+                }
+            };
+            
+            // --- Premium Success Animation Logic ---
+            let audioCtx = null;
+            function playBling() {
+                try {
+                    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                    const now = audioCtx.currentTime;
+                    const o1 = audioCtx.createOscillator();
+                    const o2 = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o1.type = 'sine'; o1.frequency.setValueAtTime(1000, now);
+                    o2.type = 'sine'; o2.frequency.setValueAtTime(1500, now);
+                    o1.frequency.exponentialRampToValueAtTime(1100, now + 0.1);
+                    o2.frequency.exponentialRampToValueAtTime(1650, now + 0.1);
+                    g.gain.setValueAtTime(0.0001, now);
+                    g.gain.linearRampToValueAtTime(0.5, now + 0.01);
+                    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+                    o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
+                    o1.start(now); o2.start(now);
+                    o1.stop(now + 0.4); o2.stop(now + 0.4);
+                } catch (e) { console.warn('Audio unavailable:', e); }
+            }
+
+            function runSuccessAnimation() {
+                arcContainer.classList.add('fade-in');
+                setTimeout(() => {
+                    document.getElementById('check-layer1').classList.add('draw');
+                    document.getElementById('check-layer2').classList.add('draw');
+                    document.getElementById('check-layer3').classList.add('draw');
+                    arcContainer.classList.add('glow');
+                    playBling();
+                    setTimeout(() => {
+                        message.classList.add('show');
+                        setTimeout(() => { arcContainer.classList.remove('glow'); }, 500);
+                    }, 500);
+                }, 400);
+            }
+
+            const triggerSuccessAnimation = () => {
+                qrisImage.style.opacity = '0';
+                setTimeout(() => {
+                    hide(qrisImage);
+                    show(successAnimationWrapper);
+                    runSuccessAnimation();
+                    document.querySelector('.action-buttons').style.display = 'none';
+                }, 500); // Tunggu animasi fade out selesai
+            };
+            
+            document.getElementById('checkStatusBtn').addEventListener('click', checkStatus);
+
+            document.getElementById('cancelBtn').addEventListener('click', async () => {
+                if (!confirm('Apakah Anda yakin ingin membatalkan transaksi ini?')) return;
+                const result = await fetchData('cancel_deposit', { kode_deposit: kodeDepositValue });
+                if (result.status) {
+                    const statusTextEl = document.getElementById('statusText');
+                    statusTextEl.textContent = 'Error (Dibatalkan)';
+                    statusTextEl.className = 'status-text status-error';
+                    showError('Transaksi berhasil dibatalkan.');
+                    stopStatusChecker();
+                    document.querySelector('.action-buttons').style.display = 'none';
+                } else {
+                    showError(result.data.pesan || 'Gagal membatalkan transaksi.');
+                }
+            });
+
+            // Enable audio context on first user interaction
+            document.body.addEventListener('pointerdown', function enableAudio(){     
+                if(window.AudioContext || window.webkitAudioContext){       
+                    try{         
+                        if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();         
+                        if(audioCtx.state === 'suspended') audioCtx.resume();       
+                    }catch(e){}     
+                }     
+                document.body.removeEventListener('pointerdown', enableAudio);   
+            });
+        });
+    </script>
+</body>
+</html>

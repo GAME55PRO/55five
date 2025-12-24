@@ -1,0 +1,798 @@
+//nanti kamu sesuaikan login daftar nya dengan aplikasi yang dibuat, tambahkan supaya id username menjadi permanen, satu user satu id permanen, id sudah saya tampilkan di kode ini, tapi tidak permanen aku maunya permanen//
+
+admin_panel.php
+<?php
+require_once 'config.php';
+
+// Cek apakah user sudah login dan adalah admin
+if (!isLoggedIn() || !isAdmin()) {
+    // Jika tidak, redirect ke halaman login dengan pesan
+    $_SESSION['error_message'] = "Anda tidak memiliki akses ke halaman ini.";
+    redirect('login.php');
+}
+
+// Proses perubahan role user
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_role') {
+    $userId = intval($_POST['user_id']);
+    $newRole = sanitizeInput($_POST['new_role']);
+
+    // Validasi
+    if ($userId > 0 && in_array($newRole, ['user', 'admin', 'superadmin'])) {
+        // Hanya superadmin yang bisa mengubah role menjadi superadmin
+        if ($newRole === 'superadmin' && !isSuperAdmin()) {
+            $error_message = "Hanya Superadmin yang bisa memberikan role Superadmin.";
+        } else {
+            // Update role di database
+            $stmt = $conn->prepare("UPDATE users SET role = ? WHERE id = ?");
+            $stmt->bind_param("si", $newRole, $userId);
+            
+            if ($stmt->execute()) {
+                $success_message = "Role user berhasil diperbarui.";
+            } else {
+                $error_message = "Gagal memperbarui role user.";
+            }
+        }
+    } else {
+        $error_message = "Data tidak valid.";
+    }
+}
+
+// Ambil semua user dari database
+ $stmt = $conn->prepare("SELECT id, username, email, role, created_at FROM users ORDER BY created_at DESC");
+ $stmt->execute();
+ $result = $stmt->get_result();
+ $users = $result->fetch_all(MYSQLI_ASSOC);
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Admin - Win Go Pro</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .user-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1.5rem;
+        }
+        .user-table th, .user-table td {
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .user-table th {
+            background-color: var(--bg-color);
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+        .user-table tr:hover {
+            background-color: rgba(79, 70, 229, 0.05);
+        }
+        .role-select {
+            padding: 0.5rem;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            cursor: pointer;
+        }
+        .btn-update {
+            padding: 0.5rem 1rem;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .btn-update:hover {
+            background-color: var(--primary-hover);
+        }
+        .back-link {
+            display: inline-block;
+            margin-top: 1.5rem;
+            color: var(--text-muted);
+            text-decoration: none;
+        }
+        .back-link:hover {
+            color: var(--primary-color);
+        }
+        .alert-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+        }
+        .alert {
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            animation: slideIn 0.3s ease-out;
+        }
+        .alert.success {
+            background-color: var(--success-color);
+            color: white;
+        }
+        .alert.error {
+            background-color: var(--error-color);
+            color: white;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="dashboard-card">
+            <h1>👑 Panel Admin</h1>
+            <p class="subtitle">Kelola pengguna dan role mereka.</p>
+
+            <?php if (isset($success_message)): ?>
+                <div class="alert success"><?php echo $success_message; ?></div>
+            <?php endif; ?>
+
+            <?php if (isset($error_message)): ?>
+                <div class="alert error"><?php echo $error_message; ?></div>
+            <?php endif; ?>
+
+            <table class="user-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Role Saat Ini</th>
+                        <th>Ubah Role</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($users as $user): ?>
+                        <tr>
+                            <td><?php echo htmlspecialchars($user['id']); ?></td>
+                            <td><?php echo htmlspecialchars($user['username']); ?></td>
+                            <td><?php echo htmlspecialchars($user['email']); ?></td>
+                            <td>
+                                <span style="
+                                    padding: 0.25rem 0.75rem; 
+                                    border-radius: 20px; 
+                                    font-size: 0.875rem; 
+                                    font-weight: 600;
+                                    background-color: <?php echo $user['role'] === 'superadmin' ? 'var(--error-color)' : ($user['role'] === 'admin' ? 'var(--secondary-color)' : 'var(--success-color)'); ?>;
+                                    color: white;
+                                ">
+                                    <?php echo ucfirst(htmlspecialchars($user['role'])); ?>
+                                </span>
+                            </td>
+                            <td>
+                                <form method="POST" style="display:flex; gap:0.5rem; align-items:center;">
+                                    <input type="hidden" name="action" value="update_role">
+                                    <input type="hidden" name="user_id" value="<?php echo $user['id']; ?>">
+                                    <select name="new_role" class="role-select">
+                                        <option value="user" <?php echo $user['role'] === 'user' ? 'selected' : ''; ?>>User</option>
+                                        <option value="admin" <?php echo $user['role'] === 'admin' ? 'selected' : ''; ?>>Admin</option>
+                                        <?php if (isSuperAdmin()): ?>
+                                            <option value="superadmin" <?php echo $user['role'] === 'superadmin' ? 'selected' : ''; ?>>Superadmin</option>
+                                        <?php endif; ?>
+                                    </select>
+                            </td>
+                            <td>
+                                <button type="submit" class="btn-update">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+
+            <a href="dashboard.php" class="back-link">← Kembali ke Dashboard</a>
+        </div>
+    </div>
+</body>
+</html>
+
+
+
+
+config.php
+<?php
+// =================================================================
+// KONFIGURASI DATABASE VERSI BARU
+// =================================================================
+define('DB_HOST', 'localhost');
+define('DB_USER', 'mlddedke_pdss12');
+define('DB_PASS', 'Arshal5445@'); // Password database yang Anda berikan
+define('DB_NAME', 'mlddedke_pdss2');
+
+// Buat koneksi database
+ $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+
+// Cek koneksi
+if ($conn->connect_error) {
+    die("Koneksi database gagal: " . $conn->connect_error);
+}
+
+// Set charset
+ $conn->set_charset("utf8mb4");
+
+// Start session di semua halaman
+session_start();
+
+// =================================================================
+// FUNGSI-FUNGSI HELPER
+// =================================================================
+
+/**
+ * Membersihkan input untuk mencegah SQL Injection
+ */
+function sanitizeInput($data) {
+    global $conn;
+    $data = trim($data);
+    $data = stripslashes($data);
+    $data = htmlspecialchars($data);
+    return $conn->real_escape_string($data);
+}
+
+/**
+ * Cek apakah user sudah login
+ */
+function isLoggedIn() {
+    return isset($_SESSION['user_id']);
+}
+
+/**
+ * Cek apakah user adalah admin atau superadmin
+ */
+function isAdmin() {
+    return isset($_SESSION['user_role']) && ($_SESSION['user_role'] === 'admin' || $_SESSION['user_role'] === 'superadmin');
+}
+
+/**
+ * Cek apakah user adalah superadmin
+ */
+function isSuperAdmin() {
+    return isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'superadmin';
+}
+
+/**
+ * Redirect ke halaman lain
+ */
+function redirect($url) {
+    header("Location: $url");
+    exit();
+}
+
+/**
+ * Generate ID Unik User
+ * Format: 55PRO + 10-20 karakter acak
+ */
+function generateUniqueId() {
+    $prefix = "55PRO";
+    
+    // Karakter yang diizinkan
+    $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()';
+    $charactersLength = strlen($characters);
+    
+    // Panjang acak antara 10 dan 20
+    $randomLength = rand(10, 20);
+    $randomString = '';
+    
+    for ($i = 0; $i < $randomLength; $i++) {
+        $randomString .= $characters[rand(0, $charactersLength - 1)];
+    }
+    
+    return $prefix . $randomString;
+}
+?>
+
+
+
+dashboard.php
+<?php
+require_once 'config.php';
+
+// Cek apakah user sudah login, jika tidak, redirect ke halaman login
+if (!isLoggedIn()) {
+    redirect('login.php');
+}
+
+// Generate ID unik untuk sesi ini
+ $uniqueId = generateUniqueId();
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Win Go Pro</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="dashboard-card">
+            <h1>Selamat Datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</h1>
+            <p class="subtitle">Ini adalah ID Unik Anda untuk sesi ini:</p>
+            
+            <div class="unique-id-box">
+                <?php echo htmlspecialchars($uniqueId); ?>
+            </div>
+            
+            <div class="dashboard-actions">
+                <?php if (isAdmin()): ?>
+                    <a href="admin_panel.php" class="btn-secondary">👑 Panel Admin</a>
+                <?php endif; ?>
+                <a href="logout.php" class="btn-logout">🚪 Keluar</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+
+
+database.sql
+-- Hapus tabel lama jika ada untuk instalasi bersih
+DROP TABLE IF EXISTS `users`;
+
+-- Buat tabel users
+CREATE TABLE `users` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) NOT NULL,
+  `email` varchar(100) NOT NULL,
+  `password` varchar(255) NOT NULL,
+  `role` enum('user','admin','superadmin') NOT NULL DEFAULT 'user',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `username` (`username`),
+  UNIQUE KEY `email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Insert user admin default
+-- Username: admin
+-- Password: admin123
+-- Hash untuk password 'admin123' (gunakan password_hash() di PHP)
+INSERT INTO `users` (`username`, `email`, `password`, `role`) VALUES
+('admin', 'admin@wingopro.com', '$2y$10$rHw/WfCp1d6iGQ6xJpPvTOeQnYz5qT6gHqP6sJw3s7yK8jL9k0m', 'superadmin');
+
+
+login.php
+<?php
+require_once 'config.php';
+
+// Jika sudah login, redirect ke dashboard
+if (isLoggedIn()) {
+    redirect('dashboard.php');
+}
+
+ $error = '';
+
+// Proses login
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = sanitizeInput($_POST['username']);
+    $password = $_POST['password'];
+    
+    if (empty($username) || empty($password)) {
+        $error = "Username dan password harus diisi.";
+    } else {
+        // Cari user berdasarkan username atau email
+        $stmt = $conn->prepare("SELECT * FROM users WHERE username = ? OR email = ?");
+        $stmt->bind_param("ss", $username, $username);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        if ($result->num_rows > 0) {
+            $user = $result->fetch_assoc();
+            
+            // Verifikasi password
+            if (password_verify($password, $user['password'])) {
+                // Set session
+                $_SESSION['user_id'] = $user['id'];
+                $_SESSION['username'] = $user['username'];
+                $_SESSION['user_role'] = $user['role'];
+                
+                // Redirect ke dashboard
+                redirect('dashboard.php');
+            } else {
+                $error = "Password salah.";
+            }
+        } else {
+            $error = "Username atau email tidak ditemukan.";
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Masuk - Win Go Pro</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="auth-card">
+            <div class="logo">WinGo Pro</div>
+            <h2>Masuk ke Akun Anda</h2>
+            
+            <?php if ($error): ?>
+                <div class="alert error"><?php echo $error; ?></div>
+            <?php endif; ?>
+
+            <form method="POST" action="">
+                <div class="form-group">
+                    <label for="username">Username atau Email</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                
+                <button type="submit" class="btn-primary">Masuk</button>
+            </form>
+            
+            <p class="auth-switch">Belum punya akun? <a href="register.php">Daftar</a></p>
+        </div>
+    </div>
+</body>
+</html>
+
+
+
+logout.php
+<?php
+require_once 'config.php';
+
+// Hancurkan semua data sesi
+ $_SESSION = array();
+session_destroy();
+
+// Redirect ke halaman login
+redirect('login.php');
+?>
+
+
+
+
+
+register.php
+<?php
+require_once 'config.php';
+
+// Jika sudah login, redirect ke dashboard
+if (isLoggedIn()) {
+    redirect('dashboard.php');
+}
+
+ $error = '';
+ $success = '';
+
+// Proses pendaftaran
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = sanitizeInput($_POST['username']);
+    $email = sanitizeInput($_POST['email']);
+    $password = $_POST['password'];
+    $confirmPassword = $_POST['confirm_password'];
+    
+    // Validasi
+    if (empty($username) || empty($email) || empty($password)) {
+        $error = "Semua field harus diisi.";
+    } elseif (strlen($username) < 3) {
+        $error = "Username minimal 3 karakter.";
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = "Format email tidak valid.";
+    } elseif (strlen($password) < 6) {
+        $error = "Password minimal 6 karakter.";
+    } elseif ($password !== $confirmPassword) {
+        $error = "Konfirmasi password tidak cocok.";
+    } else {
+        // Cek apakah username sudah ada
+        $stmt = $conn->prepare("SELECT id FROM users WHERE username = ?");
+        $stmt->bind_param("s", $username);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        if ($result->num_rows > 0) {
+            $error = "Username sudah digunakan.";
+        } else {
+            // Cek apakah email sudah ada
+            $stmt = $conn->prepare("SELECT id FROM users WHERE email = ?");
+            $stmt->bind_param("s", $email);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            
+            if ($result->num_rows > 0) {
+                $error = "Email sudah digunakan.";
+            } else {
+                // Hash password
+                $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+                
+                // Insert user baru
+                $stmt = $conn->prepare("INSERT INTO users (username, email, password) VALUES (?, ?, ?)");
+                $stmt->bind_param("sss", $username, $email, $hashedPassword);
+                
+                if ($stmt->execute()) {
+                    $success = "Akun berhasil dibuat! Silakan login.";
+                } else {
+                    $error = "Terjadi kesalahan. Silakan coba lagi.";
+                }
+            }
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daftar - Win Go Pro</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="auth-card">
+            <div class="logo">WinGo Pro</div>
+            <h2>Daftar Akun Baru</h2>
+            
+            <?php if ($error): ?>
+                <div class="alert error"><?php echo $error; ?></div>
+            <?php endif; ?>
+            
+            <?php if ($success): ?>
+                <div class="alert success"><?php echo $success; ?></div>
+            <?php endif; ?>
+
+            <form method="POST" action="">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="confirm_password">Konfirmasi Password</label>
+                    <input type="password" id="confirm_password" name="confirm_password" required>
+                </div>
+                
+                <button type="submit" class="btn-primary">Daftar</button>
+            </form>
+            
+            <p class="auth-switch">Sudah punya akun? <a href="login.php">Masuk</a></p>
+        </div>
+    </div>
+</body>
+</html>
+
+
+style.css
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --primary-color: #4f46e5;
+    --primary-hover: #4338ca;
+    --secondary-color: #64748b;
+    --success-color: #22c55e;
+    --error-color: #ef4444;
+    --bg-color: #0f172a;
+    --card-bg: #1e293b;
+    --text-color: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border-color: #334155;
+    --font-family: 'Inter', sans-serif;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: var(--font-family);
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+}
+
+.container {
+    width: 100%;
+    max-width: 400px;
+}
+
+/* Auth Card (Login & Register) */
+.auth-card {
+    background-color: var(--card-bg);
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    text-align: center;
+    border: 1px solid var(--border-color);
+}
+
+.logo {
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--primary-color);
+    margin-bottom: 1.5rem;
+}
+
+h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    color: var(--text-color);
+}
+
+.form-group {
+    margin-bottom: 1.25rem;
+    text-align: left;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.form-group input {
+    width: 100%;
+    padding: 0.75rem;
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-color);
+    font-size: 1rem;
+    transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.form-group input:focus {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+.btn-primary {
+    width: 100%;
+    padding: 0.75rem;
+    background-color: var(--primary-color);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.3s;
+}
+
+.btn-primary:hover {
+    background-color: var(--primary-hover);
+}
+
+.auth-switch {
+    margin-top: 1.5rem;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.auth-switch a {
+    color: var(--primary-color);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.auth-switch a:hover {
+    text-decoration: underline;
+}
+
+/* Alert */
+.alert {
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1.5rem;
+    font-size: 0.9rem;
+    text-align: left;
+}
+
+.alert.error {
+    background-color: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+}
+
+.alert.success {
+    background-color: rgba(34, 197, 94, 0.1);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    color: #86efac;
+}
+
+/* Dashboard */
+.dashboard-card {
+    background-color: var(--card-bg);
+    padding: 2.5rem;
+    border-radius: 16px;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+    text-align: center;
+    border: 1px solid var(--border-color);
+}
+
+.dashboard-card h1 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+}
+
+.subtitle {
+    color: var(--text-muted);
+    margin-bottom: 2rem;
+}
+
+.unique-id-box {
+    background-color: var(--bg-color);
+    border: 2px dashed var(--primary-color);
+    padding: 1.5rem;
+    border-radius: 12px;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--primary-color);
+    word-wrap: break-word;
+    margin-bottom: 2.5rem;
+    letter-spacing: 1px;
+}
+
+.dashboard-actions {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.btn-secondary, .btn-logout {
+    padding: 0.75rem 1.5rem;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.btn-secondary {
+    background-color: var(--secondary-color);
+    color: white;
+}
+
+.btn-secondary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(100, 116, 139, 0.4);
+}
+
+.btn-logout {
+    background-color: var(--error-color);
+    color: white;
+}
+
+.btn-logout:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(239, 68, 68, 0.4);
+}

@@ -1,0 +1,1422 @@
+<?php
+/* ================================================================
+   BACKEND LOGIC: SERVER TIME API
+   Bagian ini menangani permintaan waktu server agar timer sinkron
+   dan tidak bisa dimanipulasi lewat jam HP/Laptop client.
+   ================================================================
+*/
+if (isset($_GET['action']) && $_GET['action'] === 'server_time') {
+    // Mencegah caching agar waktu selalu fresh
+    header('Content-Type: application/json');
+    header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+    header("Pragma: no-cache");
+    
+    // Kirim waktu server presisi tinggi (Unix Timestamp + Microseconds)
+    echo json_encode([
+        'status' => 'success',
+        'now' => microtime(true)
+    ]);
+    exit; // Berhenti di sini agar HTML tidak ikut terkirim saat API dipanggil
+}
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Win Go — Professional Edition (Real-Time)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    /* ===== GLOBAL & ORIGINAL STYLES ===== */
+    :root {
+        --bg: #f6f7fb;
+        --accent: #ff4b4b;
+        --card: #ffffff;
+        --muted: #9aa0a6;
+        --shadow: 0 6px 18px rgba(16, 24, 40, 0.08);
+        --font-family: 'Inter', sans-serif;
+        
+        /* VAR PENTING UNTUK JS & THEME POPUP */
+        --primary: #2563eb; 
+        --primary-dark: #1d4ed8;
+        --text-color: #333333;
+        --text-secondary: #6b7280;
+
+        --green: #22c55e;
+        --red: #ef4444;
+        --purple: #8b5cf6;
+        --blue: #3b82f6; 
+        --yellow: #f59e0b; 
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: var(--font-family); background: var(--bg); color: #222; }
+    .app { max-width: 420px; margin: 8px auto; padding: 14px; }
+
+    .top-card { background: linear-gradient(180deg, #ff5a5a, #ff3b3b, #f6a33a); color: #fff; border-radius: 18px; padding: 14px; box-shadow: var(--shadow); position: relative; }
+    .brand { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .logo { font-weight: 700; background: rgba(255, 255, 255, 0.12); padding: 6px 10px; border-radius: 12px; }
+    .user-actions { display: flex; align-items: center; gap: 5px; }
+    .icon-btn { background: transparent; border: 0; color: rgba(255, 255, 255, 0.95); padding: 6px; font-size: 14px; opacity: 0.95; cursor: pointer; }
+    .wallet { background: rgba(255, 255, 255, 0.12); padding: 12px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; }
+    .amount { font-size: 24px; font-weight: 700; }
+    .sub { font-size: 13px; opacity: 0.95; margin-bottom: 10px; }
+    .actions { display: flex; gap: 10px; }
+    .btn { padding: 10px 18px; border-radius: 30px; border: 0; font-weight: 600; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+    .btn:active { transform: scale(0.97); }
+    .btn.withdraw { background: #ff9b9b; color: #fff; }
+    .btn.deposit { background: #2ecc71; color: #fff; }
+
+    .modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
+    .mode { padding: 10px 5px; border-radius: 12px; background: #fff; border: 1px solid #e5e7eb; box-shadow: var(--shadow); font-weight: 600; text-align: center; color: #6b7280; cursor: pointer; }
+    .mode span { font-size: 11px; }
+    .mode.active { background: linear-gradient(180deg, #ff6b6b, #ff3b3b); color: #fff; box-shadow: none; border: none; }
+
+    .ticket { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 12px; border-radius: 12px; box-shadow: var(--shadow); margin-bottom: 12px; }
+    .ticket-left, .ticket-right { flex: 1; text-align: center; }
+    .period-info, .countdown-wrap, .result-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .period-title, .countdown-title, .result-title { font-size: 12px; color: var(--muted); }
+    #periodCode { font-weight: 700; font-size: 16px; }
+    .countdown { font-weight: 800; font-size: 26px; display: flex; align-items: center; justify-content: center; letter-spacing: 2px; }
+    .result-number-box { background: #f3f4f6; border-radius: 8px; padding: 4px 10px; min-width: 40px; }
+    .result-number { font-size: 24px; font-weight: 800; transition: all 0.5s ease; }
+    .color-row { display: flex; gap: 10px; margin-bottom: 12px; }
+    .color-btn { flex: 1; padding: 12px; border-radius: 12px; border: 0; font-weight: 700; color: #fff; cursor: pointer; }
+    .color-btn.green { background: linear-gradient(180deg, var(--green), #1fa45a); }
+    .color-btn.purple { background: linear-gradient(180deg, var(--purple), #7e4de7); }
+    .color-btn.red { background: linear-gradient(180deg, var(--red), #ff4b4b); }
+
+    .balls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 12px; background: #fff; border-radius: 12px; box-shadow: var(--shadow); margin-bottom: 12px; }
+    .ball { height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); transition: transform 0.18s ease; }
+    .ball:active { transform: translateY(2px) scale(0.98); }
+    .ball .num { font-size: 22px; font-weight: 800; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,0.15); }
+    .ball[data-num="0"], .ball[data-num="5"] { background: radial-gradient(circle, #c7a7ff, #7d4de7); }
+    .ball[data-num="1"], .ball[data-num="3"], .ball[data-num="7"], .ball[data-num="9"] { background: linear-gradient(180deg, #2ecf82, #19a95d); }
+    .ball[data-num="2"], .ball[data-num="4"], .ball[data-num="6"], .ball[data-num="8"] { background: linear-gradient(180deg, #ff8b8b, #ff5b5b); }
+
+    .controls { margin-bottom: 18px; }
+    .quick-mults { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .mult-group { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; }
+    .mult-quick { padding: 10px 4px; border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; cursor: pointer; font-weight: 700; font-size: 14px; }
+    .mult-quick.active { background: var(--primary); color: #fff; border: none; box-shadow: var(--shadow); }
+    #acak-btn { width: 100%; padding: 10px 18px; }
+
+    .bigsmall { display: flex; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+    .bs { flex: 1; padding: 12px; font-weight: 800; border: 0; cursor: pointer; color: #fff; }
+    .bs.big { background: linear-gradient(90deg, var(--blue), #2563eb); }
+    .bs.small { background: linear-gradient(90deg, var(--yellow), #f97316); }
+
+    .history { margin-bottom: 40px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tab { flex: 1; padding: 8px 12px; border-radius: 12px; background: #fff; box-shadow: var(--shadow); border: 0; cursor: pointer; font-weight: 600; color: #4b5563; }
+    .tab.active { background: linear-gradient(180deg, #ff6b6b, #ff3b3b); color: #fff; }
+    .tab-pane { background: #fff; border-radius: 12px; padding: 12px; box-shadow: var(--shadow); }
+
+    /* --- Authentication --- */
+    #auth-container { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+    .auth-box { width: 100%; max-width: 380px; background: var(--card); padding: 28px; border-radius: 16px; box-shadow: var(--shadow); text-align: center; }
+    .auth-box h2 { margin-top: 0; margin-bottom: 8px; font-size: 24px; }
+    .auth-box p { margin-top: 0; margin-bottom: 24px; color: #6b7280; }
+    .input-group { margin-bottom: 16px; }
+    .input-group input { width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px; }
+    .auth-btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 16px; color: #fff; font-weight: 700; cursor: pointer; transition: all 0.2s ease; }
+    .auth-btn.login { background-color: #2563eb; }
+    .auth-btn.register { background-color: #7e22ce; }
+    .auth-btn:hover { box-shadow: 0 0 15px rgba(0, 0, 0, 0.2); transform: translateY(-2px); }
+    .switch-form { margin-top: 20px; font-size: 14px; }
+    .switch-form a { color: #2563eb; text-decoration: none; font-weight: 600; }
+    .error-message { color: #dc2626; font-size: 13px; min-height: 18px; text-align: left; }
+
+    /* --- Header Additions --- */
+    .account-selector-wrap { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+    #account-selector { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.1); color: #fff; font-weight: 600; }
+    .small-btn { padding: 6px 10px !important; border-radius: 8px !important; font-size: 12px; background: transparent !important; border: 1px solid #fff !important; color: #fff !important; }
+
+    /* --- Countdown Flip Effect --- */
+    .flip-card { display: inline-block; position: relative; perspective: 1000px; line-height: 1; }
+
+    /* === TAMPILAN KOLOM RAPI (Hasil & Riwayat) === */
+    .hasil-list-header, .hasil-list-item { display: grid; grid-template-columns: 1.5fr 1.2fr 1fr 1.3fr; padding: 8px 4px; text-align: center; align-items: center; font-size: 15px; word-break: break-word; }
+    .hasil-list-header { font-weight: 700; color: var(--muted); border-bottom: 1px solid #f3f4f6; }
+    .hasil-list-header.small-font { font-size: 12px; }
+    .hasil-list-item { font-size: 14px; border-bottom: 1px solid #f3f4f6; color: var(--text-color); }
+    .hasil-list-header.small-font, .hasil-list-item.small-font { grid-template-columns: 1.5fr 1fr 1fr 1.5fr; font-size: 12px; }
+    .hasil-list-item:last-child { border-bottom: none; }
+    .no-history-message { text-align: center; color: #9aa0a6; padding: 15px 0; font-style: italic; font-size: 14px; }
+    .hasil-list-item span:first-child { word-break: break-all; }
+
+    .num-ball { width: 28px; height: 28px; border-radius: 50%; color: #fff; display: inline-flex; justify-content: center; align-items: center; font-weight: 700; }
+    .color-box { padding: 4px 8px; border-radius: 6px; color: #fff; font-weight: 600; text-transform: capitalize; font-size: 11px; }
+
+    /* === Style Riwayat Saya === */
+    .num-ball.small-ball { width: 24px; height: 24px; font-size: 14px; display: inline-flex; vertical-align: middle; margin-right: 4px; }
+    .num-ball.ball-green { background: linear-gradient(180deg, #2ecf82, #19a95d); }
+    .num-ball.ball-red { background: linear-gradient(180deg, #ff8b8b, #ff5b5b); }
+    .num-ball.ball-purple { background: radial-gradient(circle, #c7a7ff, #7d4de7); }
+
+    .status-text.win { color: var(--green); }
+    .status-text.lose { color: var(--red); }
+    .status-text.pending { color: #6b7280; }
+
+    .history-list-item span:nth-child(2) { display: flex; align-items: center; justify-content: center; gap: 4px; }
+    .history-list-item .color-box { display: inline-block; vertical-align: middle; }
+
+    /* === Tampilan TREND RAPI === */
+    #trend-section { background: #fff; border-radius: 12px; box-shadow: var(--shadow); padding: 16px; text-align: center; }
+    #trend-section h3 { margin-top: 0; font-size: 18px; color: #111827; font-weight: 700; margin-bottom: 12px; }
+    #trend-table table { display: none; }
+    .trend-grid { display: flex; flex-direction: column; gap: 10px; }
+    .trend-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .trend-item { display: flex; flex-direction: column; align-items: center; gap: 4px; background: #f9fafb; border-radius: 8px; padding: 8px 4px; }
+    .trend-ball { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; font-size: 16px; }
+    .trend-ball.ball-green { background: linear-gradient(180deg, #2ecf82, #19a95d); }
+    .trend-ball.ball-red { background: linear-gradient(180deg, #ff8b8b, #ff5b5b); }
+    .trend-ball.ball-purple { background: radial-gradient(circle, #c7a7ff, #7d4de7); }
+    .trend-count { font-weight: 700; font-size: 16px; color: #111827; }
+    #trend-table .trend-meta { margin-top: 12px; text-align: left; font-size: 13px; color: #4b5563; display: flex; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid #f3f4f6; padding-top: 10px; }
+
+    /* --- Popups --- */
+    .popup-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; justify-content: center; align-items: center; z-index: 1000; animation: fadeIn 0.25s ease; }
+    .popup-content { background: var(--card); border-radius: 16px; padding: 20px; width: 90%; max-width: 380px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1); animation: scaleIn 0.25s ease; }
+    .popup-content h3 { margin-top: 0; text-align: center; }
+    .popup-content .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
+    .presets { gap: 8px; }
+    .preset { flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; background: #f9fafb; cursor: pointer; font-weight: 600; }
+    .preset.active { border-color: var(--primary); background: #dbeafe; }
+    .qty-controls { display: flex; align-items: center; gap: 8px; }
+    .qty-btn { width: 36px; height: 36px; border: none; border-radius: 8px; background: #e5e7eb; font-size: 20px; font-weight: 700; cursor: pointer; }
+    #qty-input { width: 60px; text-align: center; padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; }
+    .mults { display: flex; flex-direction: column; gap: 8px; }
+    .mult-container { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+    .popup-group { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; }
+    .multpopup { padding: 8px 0; border: 1px solid #d1d5db; border-radius: 8px; background: #f9fafb; cursor: pointer; font-weight: 600; text-align: center; transition: all 0.2s; }
+    .multpopup.active { border-color: var(--primary); background: var(--primary); color: #fff; }
+
+    .popup-footer { display: flex; align-items: center; gap: 10px; border-top: 1px solid #f3f4f6; padding-top: 15px; margin-top: 5px; }
+    .total { flex: 1; text-align: right; }
+    .total div:first-child { font-size: 12px; color: var(--muted); }
+    .total div:last-child { font-weight: 800; font-size: 18px; }
+    .btn.primary { background: var(--primary); color: #fff; }
+    .btn.outline { background: transparent; border: 1px solid #d1d5db; color: #4b5563; }
+
+    /* Popup Theme Colors */
+    .popup-content[class*="theme-"] { background: var(--card); }
+    .popup-content.theme-green { border: 3px solid var(--green); }
+    .popup-content.theme-green h3 { color: var(--green); }
+    .popup-content.theme-green .btn.primary { background: var(--green); }
+    .popup-content.theme-green .multpopup.active { background: var(--green); border-color: var(--green); }
+    .popup-content.theme-green .preset.active { border-color: var(--green); background: rgba(34, 197, 94, 0.1); }
+
+    .popup-content.theme-red { border: 3px solid var(--red); }
+    .popup-content.theme-red h3 { color: var(--red); }
+    .popup-content.theme-red .btn.primary { background: var(--red); }
+    .popup-content.theme-red .multpopup.active { background: var(--red); border-color: var(--red); }
+    .popup-content.theme-red .preset.active { border-color: var(--red); background: rgba(239, 68, 68, 0.1); }
+
+    .popup-content.theme-purple { border: 3px solid var(--purple); }
+    .popup-content.theme-purple h3 { color: var(--purple); }
+    .popup-content.theme-purple .btn.primary { background: var(--purple); }
+    .popup-content.theme-purple .multpopup.active { background: var(--purple); border-color: var(--purple); }
+    .popup-content.theme-purple .preset.active { border-color: var(--purple); background: rgba(139, 92, 246, 0.1); }
+
+    .popup-content.theme-blue { border: 3px solid var(--blue); }
+    .popup-content.theme-blue h3 { color: var(--blue); }
+    .popup-content.theme-blue .btn.primary { background: var(--blue); }
+    .popup-content.theme-blue .multpopup.active { background: var(--blue); border-color: var(--blue); }
+    .popup-content.theme-blue .preset.active { border-color: var(--blue); background: rgba(59, 130, 246, 0.1); }
+
+    .popup-content.theme-yellow { border: 3px solid var(--yellow); }
+    .popup-content.theme-yellow h3 { color: var(--yellow); }
+    .popup-content.theme-yellow .btn.primary { background: var(--yellow); }
+    .popup-content.theme-yellow .multpopup.active { background: var(--yellow); border-color: var(--yellow); }
+    .popup-content.theme-yellow .preset.active { border-color: var(--yellow); background: rgba(245, 158, 11, 0.1); }
+
+    /* Maintenance Popup */
+    .popup-content.maintenance { background: linear-gradient(135deg, #60a5fa, #2563eb); color: #fff; text-align: center; box-shadow: 0 0 20px rgba(255, 255, 255, 0.3); }
+    .popup-content.maintenance p { margin: 15px 0; }
+    .popup-content.alert { text-align: center; }
+
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes scaleIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    /* ===== Premium "Acak" animation ===== */
+    .premium-anim { animation: premiumGlow 0.9s ease-in-out infinite; box-shadow: 0 8px 28px rgba(124, 58, 237, 0.25), 0 2px 6px rgba(0,0,0,0.12); transform-origin: center; }
+    @keyframes premiumGlow {
+        0% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 0 rgba(0,0,0,0)); }
+        50% { transform: translateY(-6px) scale(1.05); filter: drop-shadow(0 10px 20px rgba(124,58,237,0.12)); }
+        100% { transform: translateY(0) scale(1); }
+    }
+
+    /* highlight picked ball */
+    .ball.picked { outline: 4px solid rgba(255,255,255,0.25); transform: scale(1.08); }
+
+    /* ========================================= */
+    /* === CSS NOTIFIKASI BARU === */
+    /* ========================================= */
+    .notification-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; justify-content: center; align-items: center; z-index: 2000; display: none; opacity: 0; animation: fadeIn 0.3s ease forwards; }
+    .notification-container { position: relative; }
+    .badge { position: absolute; top: -430px; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: none; }
+    .badge img { width: 550px; height: auto; display: block; }
+
+    #notif-popup-box.result-popup { position: relative; z-index: 2; width: 310px; max-width: 90vw; border-radius: 25px; padding: 100px 20px 40px; text-align: center; color: white; box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3); animation: popupFadeIn 0.5s ease forwards; }
+
+    #notif-popup-box.result-popup.popup-win { background: linear-gradient(to bottom, #ff8a2a, #ff4d00); }
+    #notif-popup-box.result-popup.popup-lose { background: linear-gradient(to bottom, #E74C3C, #C0392B); }
+    #notif-popup-box.result-popup.popup-info { background: linear-gradient(to bottom, #555, #333); }
+
+    #notif-popup-box h2 { margin-top: 10px; font-size: 40px; font-weight: 700; color: white; }
+    #notif-popup-box .label { font-size: 14px; margin: 3px 0 10px; color: #fff; opacity: 0.9; }
+
+    #notif-lotteryResults { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 10px; min-height: 29px; }
+    #notif-lotteryResults span { padding: 5px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: white; }
+    #notif-lotteryResults .num-ball { width: 28px; height: 28px; border-radius: 50%; color: #fff; display: inline-flex; justify-content: center; align-items: center; font-weight: 700; font-size: 14px; padding: 0; margin: 0; }
+    #notif-lotteryResults .ball-green { background: linear-gradient(180deg, #2ecf82, #19a95d); }
+    #notif-lotteryResults .ball-red { background: linear-gradient(180deg, #ff8b8b, #ff5b5b); }
+    #notif-lotteryResults .ball-purple { background: radial-gradient(circle, #c7a7ff, #7d4de7); }
+
+    #notif-lotteryResults .warna-hijau { background: #00c875; }
+    #notif-lotteryResults .warna-merah { background: #e74c3c; }
+    #notif-lotteryResults .warna-biru { background: #3498db; }
+    #notif-lotteryResults .warna-kuning { background: #f1c40f; color: #333; }
+    #notif-lotteryResults .warna-ungu { background: var(--purple, #8b5cf6); }
+
+    #notif-popup-box .result-paper { background: #fff; border-radius: 8px; color: #ff4d00; width: 90%; margin: 10px auto 20px; padding: 10px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2); min-height: 50px; }
+    #notif-popup-box.popup-lose .result-paper { color: #C0392B; }
+    #notif-popup-box .bonus-value { font-size: 22px; font-weight: bold; margin-bottom: 3px; word-wrap: break-word; }
+    #notif-popup-box .periode { color: #444; font-size: 12px; }
+
+    #notif-popup-box.popup-info .label,
+    #notif-popup-box.popup-info #notif-lotteryResults,
+    #notif-popup-box.popup-info .result-paper .periode { display: none; }
+    #notif-popup-box.popup-info .result-paper { background: rgba(0,0,0,0.2); color: #fff; }
+    #notif-popup-box.popup-info .bonus-value { font-size: 18px; font-weight: 600; }
+
+    #notif-popup-box .auto-close { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; margin-top: 35px; opacity: 0.9; }
+    #notif-popup-box .close-btn { background: rgba(255, 255, 255, 0.25); border: none; border-radius: 50%; width: 35px; height: 35px; color: white; font-size: 20px; cursor: pointer; transition: background 0.2s ease; }
+    #notif-popup-box .close-btn:hover { background: rgba(255, 255, 255, 0.4); }
+
+    @keyframes popupFadeIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @keyframes notifFadeOut { from { opacity: 1; } to { opacity: 0; } }
+    .notification-overlay.fading-out { animation: notifFadeOut 0.4s forwards; }
+
+    @media (max-width: 600px) {
+    .badge { width: 450px; top: -350px; }
+    #notif-popup-box.result-popup { padding-top: 100px; }
+    }
+    @media (max-width: 450px) {
+    .badge { width: 380px; top: -300px; }
+    #notif-popup-box.result-popup { padding-top: 80px; }
+    #notif-popup-box h2 { font-size: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <main id="app-container" class="app">
+    <header class="top-card">
+      <div class="brand">
+        <div class="logo">WinGo Pro</div>
+        <div class="user-actions">
+          <button id="logout-btn" class="icon-btn">⍇ Keluar</button>
+          <button class="icon-btn" id="refreshBtn">⟳</button>
+        </div>
+      </div>
+
+      <div class="wallet">
+        <div class="account-selector-wrap">
+          <select id="account-selector">
+            <option value="demo">Akun Demo</option>
+            <option value="real">Akun Real</option>
+          </select>
+          <button id="reset-saldo-btn" class="btn outline small-btn">Reset Saldo</button>
+        </div>
+        <div class="amount" id="saldoDisplay">Rp0</div>
+        <div class="sub">Saldo dompet</div>
+        <div class="actions">
+          <button id="withdraw-btn" class="btn withdraw">Withdraw</button>
+          <button id="deposit-btn" class="btn deposit">Deposit</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="modes">
+      <button class="mode active" data-mode="30s">Win Go<br><span>30s</span></button>
+      <button class="mode" data-mode="1m">Win Go<br><span>1Min</span></button>
+      <button class="mode" data-mode="3m">Win Go<br><span>3Min</span></button>
+      <button class="mode" data-mode="5m">Win Go<br><span>5Min</span></button>
+      <button class="mode" data-mode="10m">Win Go<br><span>10Min</span></button>
+    </section>
+
+    <section class="ticket">
+      <div class="ticket-left">
+        <div class="period-info">
+          <span class="period-title">Periode</span>
+          <strong id="periodCode">00000000000000</strong>
+        </div>
+      </div>
+
+      <div class="ticket-right">
+        <div class="countdown-wrap">
+          <span class="countdown-title">Hitung Mundur</span>
+          <div class="countdown" id="countdown">
+            <span class="flip-card" data-unit="minutes">00</span>:<span class="flip-card" data-unit="seconds">00</span>
+          </div>
+        </div>
+
+        <div class="result-wrap">
+          <span class="result-title">Hasil</span>
+          <div class="result-number-box">
+            <span id="result-number" class="result-number">?</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="color-row">
+      <button class="color-btn green" data-bet-type="HIJAU" data-color-theme="green">Hijau</button>
+      <button class="color-btn purple" data-bet-type="UNGU" data-color-theme="purple">Ungu</button>
+      <button class="color-btn red" data-bet-type="MERAH" data-color-theme="red">Merah</button>
+    </section>
+
+    <section class="balls" id="ballsGrid">
+      <div class="ball" data-num="0" data-color-theme="purple"><span class="num">0</span></div>
+      <div class="ball" data-num="1" data-color-theme="green"><span class="num">1</span></div>
+      <div class="ball" data-num="2" data-color-theme="red"><span class="num">2</span></div>
+      <div class="ball" data-num="3" data-color-theme="green"><span class="num">3</span></div>
+      <div class="ball" data-num="4" data-color-theme="red"><span class="num">4</span></div>
+      <div class="ball" data-num="5" data-color-theme="purple"><span class="num">5</span></div>
+      <div class="ball" data-num="6" data-color-theme="red"><span class="num">6</span></div>
+      <div class="ball" data-num="7" data-color-theme="green"><span class="num">7</span></div>
+      <div class="ball" data-num="8" data-color-theme="red"><span class="num">8</span></div>
+      <div class="ball" data-num="9" data-color-theme="green"><span class="num">9</span></div>
+    </section>
+
+    <section class="controls">
+      <div class="quick-mults">
+        <div class="mult-group x1-x5">
+          <button class="mult-quick" data-m="1">X1</button>
+          <button class="mult-quick active" data-m="2">X2</button>
+          <button class="mult-quick" data-m="3">X3</button>
+          <button class="mult-quick" data-m="4">X4</button>
+          <button class="mult-quick" data-m="5">X5</button>
+        </div>
+        <div class="mult-group x6-x10">
+          <button class="mult-quick" data-m="6">X6</button>
+          <button class="mult-quick active" data-m="7">X7</button>
+          <button class="mult-quick" data-m="8">X8</button>
+          <button class="mult-quick" data-m="9">X9</button>
+          <button class="mult-quick" data-m="10">X10</button>
+        </div>
+        <button id="acak-btn" class="btn outline">Acak</button>
+      </div>
+
+      <div class="bigsmall">
+        <button class="bs big" data-bet-type="BESAR" data-color-theme="blue">Besar</button>
+        <button class="bs small" data-bet-type="KECIL" data-color-theme="yellow">Kecil</button>
+      </div>
+    </section>
+
+    <section class="history">
+      <div class="tabs">
+        <button class="tab active" data-tab="hasil">Hasil</button>
+        <button class="tab" data-tab="grafik">Trend</button>
+        <button class="tab" data-tab="riwayat">Riwayat Saya</button>
+      </div>
+
+      <div class="tab-contents">
+        <div class="tab-pane" id="hasil" style="display:block;">
+          <div class="hasil-list-header">
+            <span>Periode</span><span>Nomor</span><span>Ukuran</span><span>Warna</span>
+          </div>
+          <div id="game-records-list" class="hasil-list"></div>
+        </div>
+
+        <div class="tab-pane" id="grafik" style="display:none;">
+          <div id="trend-section">
+            <h3>Trend Mingguan</h3>
+            <div id="trend-table"></div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="riwayat" style="display:none;">
+          <div class="hasil-list-header small-font">
+            <span>Periode</span><span>Taruhan</span><span>Jumlah</span><span>Status</span>
+          </div>
+          <div id="myHistoryList" class="hasil-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="bet-popup" class="popup-overlay" style="display:none;">
+    <div class="popup-content">
+      <h3 id="bet-popup-title">Pasang Taruhan</h3>
+      <div class="row presets">
+        <button class="preset" data-value="1000">1K</button>
+        <button class="preset" data-value="10000">10K</button>
+        <button class="preset" data-value="100000">100K</button>
+        <button class="preset" data-value="1000000">1M</button>
+      </div>
+
+      <div class="row quantity">
+        <label>Jumlah</label>
+        <div class="qty-controls">
+          <button id="qty-minus" class="qty-btn">-</button>
+          <input id="qty-input" type="number" value="1" min="1" />
+          <button id="qty-plus" class="qty-btn">+</button>
+        </div>
+      </div>
+
+      <div class="row mults">
+        <span>Kelipatan</span>
+        <div class="mult-container"></div>
+      </div>
+
+      <div class="popup-footer">
+        <button id="cancel-bet-btn" class="btn outline">Batal</button>
+        <div class="total">
+          <div>Total Taruhan</div>
+          <div id="total-display">Rp0</div>
+        </div>
+        <button id="place-bet-btn" class="btn primary">Pasang Taruhan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="maintenance-popup" class="popup-overlay" style="display:none;">
+    <div class="popup-content maintenance">
+      <h3>Pemberitahuan</h3>
+      <p>Fitur ini sedang dalam perawatan rutin. Silakan coba lagi nanti.</p>
+      <button id="close-maintenance-btn" class="btn primary">Tutup</button>
+    </div>
+  </div>
+
+  <div id="alert-popup" class="popup-overlay" style="display:none;">
+    <div class="popup-content alert">
+      <p id="alert-message"></p>
+      <button id="close-alert-btn" class="btn primary">OK</button>
+    </div>
+  </div>
+
+  <div id="notification-overlay" class="notification-overlay" style="display: none;">
+    <div class="notification-container"> 
+      <div class="badge">
+        <img src="" alt="badge" />
+      </div>
+      
+      <div id="notif-popup-box" class="result-popup">
+        <h2 id="notif-title"></h2> <p class="label">Lottery results</p>
+        
+        <div class="lottery-results" id="notif-lotteryResults">
+          </div>
+    
+        <div class="result-paper">
+          <div class="bonus-value" id="notif-bonusValue">Rp0</div>
+          <div class="periode" id="notif-periodeValue">Period: -</div>
+        </div>
+    
+        <div class="auto-close">
+          <button class="close-btn" id="notif-closeBtn">&times;</button>
+          <span id="notif-autoCloseText">Auto close in 5s</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+  (() => {
+    'use strict';
+
+    /* -------------------
+       SERVER TIME LOGIC (INTERNAL API)
+       ------------------- */
+    let serverTimeOffset = 0; 
+
+    // Sync waktu ke diri sendiri (?action=server_time)
+    async function syncServerTime() {
+      try {
+        const start = Date.now();
+        // Memanggil URL saat ini dengan query parameter
+        const response = await fetch('?action=server_time'); 
+        const data = await response.json();
+        const end = Date.now();
+        
+        const latency = (end - start) / 2;
+        const serverTime = data.now * 1000;
+        
+        serverTimeOffset = (serverTime + latency) - end;
+        console.log("Time Synced via Internal API. Offset:", serverTimeOffset, "ms");
+      } catch (e) {
+        console.error("Gagal sync waktu server:", e);
+      }
+    }
+
+    function getServerNow() {
+      return Date.now() + serverTimeOffset;
+    }
+
+    /* -------------------
+       DOM Helpers
+       ------------------- */
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+    /* -------------------
+       DOM Elements
+       ------------------- */
+    const authContainer = $('#auth-container');
+    const appContainer = $('#app-container');
+    const saldoDisplay = $('#saldoDisplay');
+
+    const modeButtons = $$('.mode');
+    const periodCodeEl = $('#periodCode');
+    const countdownEl = $('#countdown');
+    const resultNumberEl = $('#result-number');
+
+    const gameRecordsList = $('#game-records-list');
+    const trendTableEl = $('#trend-table');
+    const myHistoryList = $('#myHistoryList');
+
+    const betPopup = $('#bet-popup');
+    const betPopupContent = betPopup ? betPopup.querySelector('.popup-content') : null;
+    const betPopupTitle = $('#bet-popup-title');
+    const presets = betPopup ? betPopup.querySelectorAll('.preset') : [];
+    const qtyInput = $('#qty-input');
+    const qtyMinusBtn = $('#qty-minus');
+    const qtyPlusBtn = $('#qty-plus');
+    const totalDisplay = $('#total-display');
+    const placeBetBtn = $('#place-bet-btn');
+    const cancelBetBtn = $('#cancel-bet-btn');
+
+    const multQuickBtns = $$('.mult-quick');
+    const acakBtn = $('#acak-btn');
+
+    const alertPopup = $('#alert-popup');
+    const alertMessage = $('#alert-message');
+    const closeAlertBtn = $('#close-alert-btn') || $('#close-alert') || null;
+
+    const accountSelector = $('#account-selector');
+    const resetSaldoBtn = $('#reset-saldo-btn');
+
+    const maintenancePopup = $('#maintenance-popup');
+    const closeMaintenanceBtn = $('#close-maintenance-btn');
+
+    /* -------------------
+       State
+       ------------------- */
+    let currentMode = '30s';
+    let currentAccountType = 'demo';
+    let saldoDemo = 500000;
+    let betHistory = { demo: [], real: [] };
+    let currentBet = { type: null, amount: 0, number: null, color: null, choice: null, mult: 1, mode: currentMode, placedAt: null };
+    let currentMultiplier = 2;
+
+    const DURATION_MAP = { '30s': 30, '1m': 60, '3m': 180, '5m': 300, '10m': 600 };
+    const modes = ['30s','1m','3m','5m','10m'];
+    const modeState = {};
+    modes.forEach(m => {
+      modeState[m] = {
+        duration: DURATION_MAP[m],
+        nextTs: null,
+        secondsRemaining: 0,
+        lastPeriodKey: null,
+        gameHistory: [], 
+        trendData: Array(10).fill(0), 
+        trendMeta: { minggu: null, bulan: null, tahun: null },
+        intervalId: null
+      };
+    });
+
+    /* -------------------
+       Utilities
+       ------------------- */
+    function formatRupiah(num) {
+      num = Number(num) || 0;
+      return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(num);
+    }
+
+    function getWeekNumber(d) {
+      d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+      return Math.ceil((((d - yearStart) / 86400000) + 1)/7);
+    }
+
+    function showAlert(msg) {
+      if (alertPopup && alertMessage) {
+        alertMessage.textContent = msg;
+        alertPopup.style.display = 'flex';
+        if (closeAlertBtn) closeAlertBtn.focus();
+      } else {
+        try { alert(msg); } catch(e) { console.log('ALERT', msg); }
+      }
+    }
+    if (closeAlertBtn) closeAlertBtn.addEventListener('click', () => { if (alertPopup) alertPopup.style.display = 'none'; });
+    if (closeMaintenanceBtn) closeMaintenanceBtn.addEventListener('click', () => { if (maintenancePopup) maintenancePopup.style.display = 'none'; });
+
+    /* =================================================
+       SISTEM ANTRIAN NOTIFIKASI (NEW POPUP)
+       ================================================= */
+    let notificationQueue = [];
+    let isNotificationActive = false;
+    let notifInterval = null;
+    let notifTimeout = null;
+
+    function processNotificationQueue() {
+      if (isNotificationActive || notificationQueue.length === 0) {
+        return;
+      }
+      isNotificationActive = true;
+      const notif = notificationQueue.shift();
+      showNotification(notif.type, notif.data);
+    }
+
+    function showNotification(type, data) {
+      const onCompleteCallback = () => {
+        isNotificationActive = false;
+        processNotificationQueue(); 
+      };
+
+      if (notifInterval) clearInterval(notifInterval);
+      if (notifTimeout) clearTimeout(notifTimeout);
+
+      const overlay = $('#notification-overlay');
+      const popupBox = $('#notif-popup-box');
+      const titleEl = $('#notif-title');
+      const closeBtn = $('#notif-closeBtn');
+      const autoCloseText = $('#notif-autoCloseText');
+      const lotteryResultsContainer = $('#notif-lotteryResults');
+      const bonusValueEl = $('#notif-bonusValue');
+      const periodeValueEl = $('#notif-periodeValue');
+
+      if (!overlay || !popupBox || !titleEl || !closeBtn) {
+        console.error("Elemen notifikasi popup tidak ditemukan.");
+        onCompleteCallback(); 
+        return;
+      }
+      
+      lotteryResultsContainer.innerHTML = "";
+      if (type === 'win' || type === 'lose') {
+        if (type === 'win') {
+          popupBox.className = 'result-popup popup-win';
+          titleEl.textContent = 'Selamat!';
+          bonusValueEl.textContent = data.bonus; 
+        } else { 
+          popupBox.className = 'result-popup popup-lose';
+          titleEl.textContent = 'Kalah';
+          bonusValueEl.textContent = `-${data.bonus}`; 
+        }
+
+        const colorSpan = document.createElement("span");
+        colorSpan.textContent = data.hasil.color.teks;
+        colorSpan.className = data.hasil.color.warna; 
+        lotteryResultsContainer.appendChild(colorSpan);
+
+        const numberDiv = document.createElement("div");
+        numberDiv.className = `num-ball ${data.hasil.number.warna}`; 
+        numberDiv.textContent = data.hasil.number.teks;
+        lotteryResultsContainer.appendChild(numberDiv);
+
+        const sizeSpan = document.createElement("span");
+        sizeSpan.textContent = data.hasil.size.teks;
+        sizeSpan.className = data.hasil.size.warna;
+        lotteryResultsContainer.appendChild(sizeSpan);
+        
+        periodeValueEl.textContent = `Period: ${data.periode}`;
+      } else if (type === 'info') {
+        popupBox.className = 'result-popup popup-info';
+        titleEl.textContent = data.title || 'Informasi';
+        bonusValueEl.textContent = data.message; 
+        periodeValueEl.textContent = "";
+      }
+
+      overlay.style.display = "flex";
+      overlay.style.opacity = 1;
+      overlay.classList.remove("fading-out"); 
+
+      let countdown = 5;
+      autoCloseText.textContent = `Auto close in ${countdown}s`;
+      
+      const closePopup = () => {
+        clearInterval(notifInterval);
+        clearTimeout(notifTimeout);
+        overlay.classList.add("fading-out");
+        notifTimeout = setTimeout(() => {
+          overlay.style.display = "none";
+          overlay.classList.remove("fading-out");
+          onCompleteCallback();
+        }, 400);
+      };
+
+      notifInterval = setInterval(() => {
+        countdown--;
+        autoCloseText.textContent = `Auto close in ${countdown}s`;
+        if (countdown <= 0) {
+          closePopup(); 
+        }
+      }, 1000);
+      
+      closeBtn.onclick = closePopup; 
+    }
+
+    /* -------------------
+       Persistence & Logic
+       ------------------- */
+    function persistModeData(mode) {
+      try {
+        localStorage.setItem(`wingo_trendData_v3_${mode}`, JSON.stringify(modeState[mode].trendData));
+        localStorage.setItem(`wingo_history_v3_${mode}`, JSON.stringify(modeState[mode].gameHistory));
+        localStorage.setItem(`wingo_trendMeta_v3_${mode}`, JSON.stringify(modeState[mode].trendMeta));
+      } catch(e){ console.warn('persistModeData', e); }
+    }
+    function loadModeData(mode) {
+      try {
+        const td = JSON.parse(localStorage.getItem(`wingo_trendData_v3_${mode}`) || 'null');
+        const gh = JSON.parse(localStorage.getItem(`wingo_history_v3_${mode}`) || 'null');
+        const tm = JSON.parse(localStorage.getItem(`wingo_trendMeta_v3_${mode}`) || 'null');
+        if (Array.isArray(td) && td.length===10) modeState[mode].trendData = td;
+        if (Array.isArray(gh)) modeState[mode].gameHistory = gh;
+        if (tm) modeState[mode].trendMeta = tm;
+      } catch(e){ console.warn('loadModeData', e); }
+    }
+    modes.forEach(m => loadModeData(m));
+
+    function saveBetHistoryToLocalStorage() {
+      try { localStorage.setItem('wingo_betHistory_v3', JSON.stringify(betHistory)); } catch(e){ console.warn(e); }
+    }
+    function loadBetHistoryFromLocalStorage() {
+      try {
+        const raw = JSON.parse(localStorage.getItem('wingo_betHistory_v3') || '{}');
+        if (raw.demo) betHistory.demo = raw.demo;
+        if (raw.real) betHistory.real = raw.real;
+      } catch(e){ console.warn(e); }
+    }
+    loadBetHistoryFromLocalStorage();
+
+    function makePeriodKeyFromTs(ts) {
+      const d = new Date(ts);
+      const year = d.getFullYear();
+      const month = String(d.getMonth()+1).padStart(2,'0');
+      const date = String(d.getDate()).padStart(2,'0');
+      const hour = String(d.getHours()).padStart(2,'0');
+      const minute = String(d.getMinutes()).padStart(2,'0');
+      const second = String(d.getSeconds()).padStart(2,'0'); 
+      return `${year}${month}${date}${hour}${minute}${second}`;
+    }
+
+    // [IMPORTANT] Uses getServerNow()
+    function getNextTriggerForMode(mode) {
+      const dur = DURATION_MAP[mode];
+      const now = getServerNow();
+      const nowSec = Math.floor(now / 1000);
+      const nextMultiple = Math.ceil((nowSec + 1) / dur) * dur;
+      const nextTs = nextMultiple * 1000;
+      const secondsRemaining = Math.max(0, Math.ceil((nextTs - now) / 1000));
+      return { nextTs, secondsRemaining };
+    }
+
+    function startMode(mode) {
+      const state = modeState[mode];
+      if (state.intervalId) return;
+      
+      const { nextTs, secondsRemaining } = getNextTriggerForMode(mode);
+      state.nextTs = nextTs;
+      state.secondsRemaining = secondsRemaining;
+
+      state.intervalId = setInterval(() => {
+        const now = getServerNow();
+        state.secondsRemaining = Math.max(0, Math.ceil((state.nextTs - now) / 1000));
+        
+        if (state.secondsRemaining <= 0) {
+          const periodKey = makePeriodKeyFromTs(state.nextTs);
+          if (periodKey !== state.lastPeriodKey) {
+            state.lastPeriodKey = periodKey;
+            handleModePeriodEnd(mode, state.nextTs);
+          }
+          const next = getNextTriggerForMode(mode);
+          state.nextTs = next.nextTs;
+          state.secondsRemaining = next.secondsRemaining;
+        }
+        if (currentMode === mode) renderCountdownUI();
+      }, 1000);
+    }
+
+    function startAllModes() { modes.forEach(m => startMode(m)); }
+
+    function handleModePeriodEnd(mode, scheduledTs) {
+      const state = modeState[mode];
+      
+      const winningNumber = Math.floor(Math.random() * 10);
+      const resultColor = (winningNumber === 0 || winningNumber === 5) ?
+      'purple' : (winningNumber % 2 !== 0 ? 'green' : 'red');
+      const resultSize = winningNumber >= 5 ? 'Besar' : 'Kecil';
+      const periodKey = makePeriodKeyFromTs(scheduledTs);
+
+      const periodResult = { period: periodKey, number: winningNumber, size: resultSize, color: resultColor, timestamp: scheduledTs };
+      state.gameHistory.unshift(periodResult);
+      if (state.gameHistory.length > 200) state.gameHistory.pop();
+      state.trendData[winningNumber] = (state.trendData[winningNumber] || 0) + 1;
+      state.trendMeta = { minggu: getWeekNumber(new Date()), bulan: new Date().getMonth()+1, tahun: new Date().getFullYear() };
+      persistModeData(mode);
+
+      resolveBetsForMode(mode, winningNumber, periodKey);
+      if (currentMode === mode) {
+        if (resultNumberEl) {
+          resultNumberEl.classList?.add('flip');
+          setTimeout(()=> {
+            resultNumberEl.textContent = winningNumber;
+            resultNumberEl.style.color = `var(--${resultColor})`;
+          }, 160);
+          setTimeout(()=> resultNumberEl.classList?.remove('flip'), 700);
+        }
+        if (periodCodeEl) periodCodeEl.textContent = periodKey; 
+        renderGameRecords();
+        renderTrendUI();
+      }
+    }
+
+    function resolveBetsForMode(mode, resultNumber, periodKey) {
+      const resultColorName = (resultNumber === 0 || resultNumber === 5) ?
+      'purple' : (resultNumber % 2 !== 0 ? 'green' : 'red');
+      const resultSizeName = resultNumber >= 5 ? 'Besar' : 'Kecil';
+      
+      const dataHasilNotif = {
+        hasil: {
+          color: { 
+            teks: resultColorName.charAt(0).toUpperCase() + resultColorName.slice(1), 
+            warna: `warna-${resultColorName.replace('purple', 'ungu')}`
+          },
+          number: {
+            teks: String(resultNumber),
+            warna: `ball-${resultColorName}`
+          },
+          size: {
+            teks: resultSizeName, 
+            warna: resultSizeName === 'Besar' ? 'warna-biru' : 'warna-kuning'
+          }
+        },
+        periode: periodKey
+      };
+
+      ['demo','real'].forEach(accountType => {
+        const list = betHistory[accountType] || [];
+        list.forEach(bet => {
+          if (bet.resolved) return;
+          if (bet.mode !== mode) return;
+          if (bet.period !== periodKey) return;
+
+          let isWin = false;
+          if (bet.type === 'number' && Number(bet.number) === resultNumber) isWin = true;
+          if (bet.type === 'color' && bet.color && (String(bet.color).toLowerCase() === getColorNameByNumber(resultNumber))) isWin = true;
+          if (bet.type === 'bs' && ( (resultNumber >= 5 ? 'BESAR' : 'KECIL') === bet.choice )) isWin = true;
+
+          bet.resolved = true;
+          bet.resultNumber = resultNumber;
+          bet.timeResolved = new Date().toLocaleString();
+
+          if (isWin) {
+            const profit = Math.floor(Number(bet.amount || 0) * 0.8); 
+            const totalReceived = Number(bet.amount || 0) + profit; 
+
+            if (accountType === 'demo') saldoDemo += totalReceived;
+
+            bet.status = 'win';
+            bet.winnings = profit; 
+            saveBetHistoryToLocalStorage();
+            if (accountType === currentAccountType) {
+              notificationQueue.push({ 
+                type: 'win', 
+                data: { ...dataHasilNotif, bonus: formatRupiah(totalReceived) } 
+              });
+            }
+          } else {
+            bet.status = 'lose';
+            bet.winnings = 0;
+            saveBetHistoryToLocalStorage();
+
+            if (accountType === currentAccountType) {
+              notificationQueue.push({ 
+                type: 'lose', 
+                data: { ...dataHasilNotif, bonus: formatRupiah(bet.amount || 0) } 
+              });
+            }
+          }
+        });
+      });
+
+      updateSaldoDisplay();
+      renderMyHistory();
+      processNotificationQueue();
+    }
+
+    function getColorNameByNumber(n) {
+      n = Number(n);
+      if (n === 0 || n === 5) return 'ungu';
+      return (n % 2 === 1) ? 'hijau' : 'merah';
+    }
+
+    function renderGameRecords() {
+      if (!gameRecordsList) return;
+      gameRecordsList.innerHTML = '';
+      const history = modeState[currentMode].gameHistory || [];
+      gameRecordsList.style.maxHeight = `${Math.min(window.innerHeight * 0.45, 440)}px`;
+      gameRecordsList.style.overflowY = 'auto';
+      (history.slice(0, 200)).forEach(rec => {
+        const item = document.createElement('div');
+        item.className = 'hasil-list-item';
+        const colorVar = rec.color === 'green' ? 'var(--green)' : (rec.color === 'red' ? 'var(--red)' : 'var(--purple)');
+        item.innerHTML = `
+          <span>${rec.period || '-'}</span>
+          <span style="display:flex;align-items:center;justify-content:center;">
+            <div class="num-ball" style="background:${colorVar}; width:36px; height:36px; font-size:18px;">${rec.number}</div>
+          </span>
+          <span>${rec.size}</span>
+          <span style="text-transform:capitalize; font-weight:700; color:${colorVar};">${rec.color}</span>
+        `;
+        gameRecordsList.appendChild(item);
+      });
+    }
+
+    function renderTrendUI() {
+      if (!trendTableEl) return;
+      const state = modeState[currentMode];
+      const getBallColorClass = (n) => {
+          n = Number(n);
+          if (n === 0 || n === 5) return 'purple';
+          return (n % 2 === 1) ? 'green' : 'red';
+      };
+      let row1Html = '';
+      for (let i = 0; i <= 4; i++) {
+          row1Html += `
+              <div class="trend-item">
+                  <div class="trend-ball ball-${getBallColorClass(i)}">${i}</div>
+                  <div class="trend-count">${state.trendData[i] || 0}</div>
+              </div>
+          `;
+      }
+      let row2Html = '';
+      for (let i = 5; i <= 9; i++) {
+          row2Html += `
+              <div class="trend-item">
+                  <div class="trend-ball ball-${getBallColorClass(i)}">${i}</div>
+                  <div class="trend-count">${state.trendData[i] || 0}</div>
+              </div>
+          `;
+      }
+      const meta = `<div class="trend-meta">
+          <span>Minggu: ${state.trendMeta?.minggu || getWeekNumber(new Date())}</span>
+          <span>Bulan: ${state.trendMeta?.bulan || new Date().getMonth()+1}</span>
+          <span>Tahun: ${state.trendMeta?.tahun || new Date().getFullYear()}</span>
+      </div>`;
+      trendTableEl.innerHTML = `
+          <div class="trend-grid">
+              <div class="trend-row">${row1Html}</div>
+              <div class="trend-row">${row2Html}</div>
+          </div>
+          ${meta}
+      `;
+    }
+
+    function renderMyHistory() {
+      if (!myHistoryList) return;
+      const combined = (betHistory[currentAccountType] || [])
+        .sort((a, b) => {
+          const timeA = a.timeResolved ? new Date(a.timeResolved).getTime() : new Date(a.placedAt).getTime();
+          const timeB = b.timeResolved ? new Date(b.timeResolved).getTime() : new Date(b.placedAt).getTime();
+          return (timeB || 0) - (timeA || 0);
+        })
+        .slice(0, 10);
+      if (!combined.length) {
+        myHistoryList.innerHTML = `<div class="no-history-message">Belum ada riwayat taruhan di ${currentAccountType === 'demo' ?
+        'Akun Demo' : 'Akun Real'}.</div>`;
+        return;
+      }
+
+      myHistoryList.style.maxHeight = `${Math.min(window.innerHeight * 0.45, 440)}px`;
+      myHistoryList.style.overflowY = 'auto';
+      myHistoryList.innerHTML = '';
+      combined.forEach(bet => {
+        const statusColor = bet.status === 'win' ? 'var(--green)' : (bet.status === 'lose' ? 'var(--red)' : '#6b7280');
+        const statusText = bet.status === 'win'
+          ? `WIN (+${formatRupiah(bet.winnings || 0)})`
+          : (bet.status === 'lose' ? 'LOSE' : 'PENDING');
+
+        let taruhanHTML = '';
+        if (bet.type === 'number') {
+          const n = bet.number;
+          const colorClass = (n == 0 || n == 5) ? 'purple' : (n % 2 === 1 ? 'green' : 'red');
+          const colorVar = colorClass === 'green' ? 'var(--green)' : (colorClass === 'red' ? 'var(--red)' : 'var(--purple)');
+          taruhanHTML = `
+            <div style="display:flex;align-items:center;justify-content:center;">
+              <div class="num-ball small-ball" style="background:${colorVar};">${n}</div>
+            </div>`;
+        } else if (bet.type === 'color') {
+          const colorName = String(bet.color).toLowerCase();
+          const colorClass = colorName.replace('ungu','purple').replace('hijau','green').replace('merah','red');
+          taruhanHTML = `<div class="color-box" style="background:var(--${colorClass});color:#fff;font-weight:700;padding:3px 8px;border-radius:6px;font-size:12px;">${bet.color}</div>`;
+        } else { 
+          const isBig = bet.choice === 'BESAR';
+          const c = isBig ? 'blue' : 'yellow';
+          const label = isBig ? 'Besar' : 'Kecil';
+          taruhanHTML = `<div class="color-box" style="background:var(--${c});color:#fff;font-weight:700;padding:3px 8px;border-radius:6px;font-size:12px;">${label}</div>`;
+        }
+
+        const item = document.createElement('div');
+        item.className = 'hasil-list-item small-font';
+        item.innerHTML = `
+          <span>${bet.period || '-'}</span>
+          <span style="display:flex;align-items:center;justify-content:center;">${taruhanHTML}</span>
+          <span>${formatRupiah(bet.amount || 0)}</span>
+          <span style="color:${statusColor};font-weight:700;">${statusText}</span>
+        `;
+        myHistoryList.appendChild(item);
+      });
+    }
+
+    function renderCountdownUI() {
+      const state = modeState[currentMode];
+      const secs = state.secondsRemaining || 0;
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      if (countdownEl) countdownEl.innerHTML = `<span class="flip-card">${String(m).padStart(2,'0')}</span>:<span class="flip-card">${String(s).padStart(2,'0')}</span>`;
+      if (periodCodeEl) periodCodeEl.textContent = getModeNextPeriodCode(currentMode); 
+    }
+
+    function getModeNextPeriodCode(mode) {
+      const nextTrigger = getNextTriggerForMode(mode);
+      return makePeriodKeyFromTs(nextTrigger.nextTs);
+    }
+
+    function ensurePopupMultButtons() {
+      let container = betPopup ? betPopup.querySelector('.mult-container') : null;
+      if (!container) return;
+
+      const existing = container.querySelectorAll('.multpopup');
+      if (existing.length >= 10) {
+        container.querySelectorAll('.multpopup').forEach(mp => mp.classList.toggle('active', Number(mp.dataset.m) === currentMultiplier));
+        multQuickBtns.forEach(b => b.classList.toggle('active', Number(b.dataset.m) === currentMultiplier));
+        return;
+      }
+
+      container.innerHTML = '';
+      const group1 = document.createElement('div');
+      group1.className = 'mult-group x1-x5 popup-group';
+      const group2 = document.createElement('div');
+      group2.className = 'mult-group x6-x10 popup-group';
+      for (let i = 1; i <= 10; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'multpopup';
+        btn.dataset.m = String(i);
+        btn.textContent = `X${i}`;
+        if (i <= 5) group1.appendChild(btn);
+        else group2.appendChild(btn);
+      }
+      container.appendChild(group1);
+      container.appendChild(group2);
+
+      container.querySelectorAll('.multpopup').forEach(mp => mp.classList.toggle('active', Number(mp.dataset.m) === currentMultiplier));
+      multQuickBtns.forEach(b => b.classList.toggle('active', Number(b.dataset.m) === currentMultiplier));
+    }
+
+    function syncMultiplierUI(m) {
+      currentMultiplier = Number(m) || 1;
+      document.querySelectorAll('.multpopup').forEach(mp => mp.classList.toggle('active', Number(mp.dataset.m) === currentMultiplier));
+      multQuickBtns.forEach(b => b.classList.toggle('active', Number(b.dataset.m) === currentMultiplier));
+      if (currentBet) currentBet.mult = currentMultiplier;
+      updateTotalInPopup();
+    }
+
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (!t) return;
+      if (t.classList && (t.classList.contains('multpopup') || t.classList.contains('mult-quick'))) {
+        syncMultiplierUI(Number(t.dataset.m || 1));
+      }
+    });
+
+    function updateTotalInPopup() {
+      if (!qtyInput || !totalDisplay) return;
+      const presetEl = betPopup ? betPopup.querySelector('.preset.active') : null;
+      const presetVal = presetEl ? Number(presetEl.dataset.value || 0) : 0;
+      const qtyAmt = Math.max(1, Number(qtyInput.value || 1));
+      const mult = Number(currentMultiplier || 1);
+      const baseAmount = presetVal || 1000;
+      const total = (baseAmount * qtyAmt) * mult;
+      totalDisplay.textContent = formatRupiah(total);
+      currentBet.amount = total;
+      currentBet.mult = mult;
+    }
+
+    if (qtyMinusBtn) qtyMinusBtn.addEventListener('click', () => {
+      if (!qtyInput) return;
+      qtyInput.value = Math.max(1, Number(qtyInput.value || 1) - 1);
+      updateTotalInPopup();
+    });
+    if (qtyPlusBtn) qtyPlusBtn.addEventListener('click', () => {
+      if (!qtyInput) return;
+      qtyInput.value = Math.max(1, Number(qtyInput.value || 1) + 1);
+      updateTotalInPopup();
+    });
+    if (qtyInput) {
+      qtyInput.addEventListener('input', () => {
+        if (qtyInput.value === '' || Number(qtyInput.value) < 1) qtyInput.value = 1;
+        updateTotalInPopup();
+      });
+    }
+
+    if (betPopup) {
+      betPopup.addEventListener('click', e => {
+        const t = e.target;
+        if (!t) return;
+        if (t.classList && t.classList.contains('preset')) {
+          betPopup.querySelectorAll('.preset').forEach(p => p.classList.remove('active'));
+          t.classList.add('active');
+          if (qtyInput) qtyInput.value = 1;
+          updateTotalInPopup();
+        }
+      });
+    }
+
+    function openBetPopupFromButton(el) {
+      if (!betPopup) return;
+      if (currentAccountType === 'real') { showAlert('Mode Akun Real sedang dalam maintenance.'); return; }
+
+      const numAttr = el?.dataset?.num;
+      const betTypeAttr = el?.dataset?.betType || el?.getAttribute('data-bet-type');
+      const colorTheme = el?.dataset?.colorTheme || el?.dataset?.color || null;
+      if (typeof numAttr !== 'undefined') {
+        const n = Number(numAttr);
+        currentBet = { type: 'number', number: n, mult: currentMultiplier, amount: 0, mode: currentMode, placedAt: null };
+        if (betPopupTitle) betPopupTitle.textContent = `Taruhan Angka ${n}`;
+      } else if (betTypeAttr) {
+        if (betTypeAttr === 'BESAR' || betTypeAttr === 'KECIL') {
+          currentBet = { type: 'bs', choice: betTypeAttr, mult: currentMultiplier, amount: 0, mode: currentMode, placedAt: null };
+          if (betPopupTitle) betPopupTitle.textContent = `Taruhan ${betTypeAttr}`;
+        } else { 
+          currentBet = { type: 'color', color: betTypeAttr, mult: currentMultiplier, amount: 0, mode: currentMode, placedAt: null };
+          if (betPopupTitle) betPopupTitle.textContent = `Taruhan Warna ${betTypeAttr}`;
+        }
+      } else {
+        currentBet = { type: null, amount: 0, mult: currentMultiplier, mode: currentMode, placedAt: null };
+        if (betPopupTitle) betPopupTitle.textContent = 'Pasang Taruhan';
+      }
+
+      if (betPopupContent) {
+        betPopupContent.classList.remove('theme-green','theme-red','theme-purple','theme-blue','theme-yellow');
+        if (colorTheme) betPopupContent.classList.add(`theme-${colorTheme}`);
+      }
+
+      presets.forEach((p,i) => p.classList.toggle('active', i === 0));
+      if (qtyInput) qtyInput.value = 1;
+
+      ensurePopupMultButtons();
+      syncMultiplierUI(currentMultiplier);
+      updateTotalInPopup();
+
+      betPopup.style.display = 'flex';
+      setTimeout(()=> { if (qtyInput) qtyInput.focus(); }, 40);
+    }
+
+    if (placeBetBtn) {
+      placeBetBtn.addEventListener('click', () => {
+        updateTotalInPopup();
+        const amt = Number(currentBet.amount || 0);
+        if (!amt || amt <= 0) { showAlert('Masukkan jumlah taruhan.'); return; }
+        if (currentAccountType === 'demo' && amt > saldoDemo) { showAlert('Saldo demo tidak mencukupi.'); return; }
+
+        if (currentAccountType === 'demo') saldoDemo -= amt;
+
+        currentBet.mode = currentMode;
+        currentBet.status = 'pending';
+        currentBet.resolved = false;
+        currentBet.placedAt = new Date().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'medium' });
+        currentBet.period = getModeNextPeriodCode(currentMode);
+
+        if (!betHistory[currentAccountType]) betHistory[currentAccountType] = [];
+        betHistory[currentAccountType].unshift(JSON.parse(JSON.stringify(currentBet)));
+
+        saveBetHistoryToLocalStorage();
+        renderMyHistory();
+        updateSaldoDisplay();
+        if (betPopup) betPopup.style.display = 'none';
+        
+        notificationQueue.push({ 
+          type: 'info', 
+          data: { 
+            title: 'Taruhan Diterima',
+            message: `Taruhan ${formatRupiah(amt)} (×${currentBet.mult}) telah dipasang.` 
+          } 
+        });
+        processNotificationQueue();
+      });
+    }
+
+    if (cancelBetBtn) {
+      cancelBetBtn.addEventListener('click', () => {
+        if (betPopup) betPopup.style.display = 'none';
+        document.querySelectorAll('.ball.picked').forEach(x => x.classList.remove('picked'));
+      });
+    }
+
+    $$('.ball').forEach(b => b.addEventListener('click', () => {
+      if (currentAccountType === 'real') { showAlert('Mode Akun Real sedang maintenance.'); return; }
+      $$('.ball.picked').forEach(x => x.classList.remove('picked'));
+      b.classList.add('picked');
+      openBetPopupFromButton(b);
+    }));
+    $$('.color-btn').forEach(cb => cb.addEventListener('click', () => {
+      if (currentAccountType === 'real') { showAlert('Mode Akun Real sedang maintenance.'); return; }
+      openBetPopupFromButton(cb);
+    }));
+    $$('.bs').forEach(bsb => bsb.addEventListener('click', () => {
+      if (currentAccountType === 'real') { showAlert('Mode Akun Real sedang maintenance.'); return; }
+      openBetPopupFromButton(bsb);
+    }));
+
+    if (acakBtn) {
+      acakBtn.addEventListener('click', async () => {
+        if (currentAccountType === 'real') { showAlert('Mode Akun Real sedang maintenance.'); return; }
+        const balls = $$('.ball');
+        if (!balls.length) return;
+
+        for (let i = 0; i < 12; i++) {
+          const r = balls[Math.floor(Math.random() * balls.length)];
+          r.classList.add('premium-anim');
+          await new Promise(rp => setTimeout(rp, 50 + i * 12));
+          r.classList.remove('premium-anim');
+        }
+        const chosen = balls[Math.floor(Math.random() * balls.length)];
+        chosen.classList.add('picked');
+        chosen.click();
+      });
+    }
+
+    modeButtons.forEach(btn => btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-mode');
+      if (!mode) return;
+      currentMode = mode;
+      modeButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-mode') === mode));
+
+      renderGameRecords();
+      renderTrendUI();
+      renderCountdownUI();
+      const last = modeState[mode].gameHistory[0];
+      if (last) {
+        if (resultNumberEl) {
+          resultNumberEl.textContent = last.number;
+          resultNumberEl.style.color = (last.color === 'green' ? 'var(--green)' : (last.color === 'red' ? 'var(--red)' : 
+          'var(--purple)'));
+        }
+        if (periodCodeEl) periodCodeEl.textContent = last.period;
+      } else {
+        if (resultNumberEl) { resultNumberEl.textContent = '?'; resultNumberEl.style.color = ''; }
+        if (periodCodeEl) periodCodeEl.textContent = getModeNextPeriodCode(mode);
+      }
+    }));
+
+    $$('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const tabName = tab.dataset.tab;
+        $$('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        $$('.tab-pane').forEach(pane => {
+          pane.style.display = (pane.id === tabName) ? 'block' : 'none';
+        });
+        if (tabName === 'hasil') renderGameRecords();
+        if (tabName === 'grafik') renderTrendUI();
+        if (tabName === 'riwayat') renderMyHistory();
+      });
+    });
+
+    if (accountSelector) {
+      accountSelector.addEventListener('change', () => {
+        currentAccountType = accountSelector.value;
+        if (currentAccountType === 'real') {
+          showAlert('Mode Akun Real dalam maintenance. Anda tidak bisa bertaruh sekarang.');
+        } else {
+          notificationQueue.push({ type: 'info', data: { title: 'Mode Akun', message: 'Akun Demo aktif.' } });
+          processNotificationQueue();
+        }
+        updateSaldoDisplay();
+        renderMyHistory();
+      });
+    }
+
+    if (resetSaldoBtn) {
+      resetSaldoBtn.addEventListener('click', () => {
+        if (saldoDemo > 50000) {
+          showAlert('Reset saldo hanya tersedia apabila saldo Demo Anda <= Rp50.000');
+          return;
+        }
+        saldoDemo = 500000;
+        updateSaldoDisplay();
+        notificationQueue.push({ type: 'info', data: { title: 'Saldo Direset', message: 'Saldo demo direset ke Rp500.000' } 
+        });
+        processNotificationQueue();
+      });
+    }
+
+    if ($('#refreshBtn')) {
+      $('#refreshBtn').addEventListener('click', () => {
+        // Refresh timer sync juga
+        syncServerTime().then(() => {
+          notificationQueue.push({ type: 'info', data: { title: 'Refresh', message: 'Menyegarkan data...' } });
+          processNotificationQueue();
+          updateSaldoDisplay();
+          renderGameRecords();
+          renderTrendUI();
+          renderMyHistory();
+          renderCountdownUI();
+        });
+      });
+    }
+
+    if ($('#withdraw-btn')) $('#withdraw-btn').addEventListener('click', () => showAlert('Fitur Withdraw sedang dalam maintenance.'));
+    if ($('#deposit-btn')) $('#deposit-btn').addEventListener('click', () => showAlert('Fitur Deposit sedang dalam maintenance.'));
+
+    /* -------------------
+       STARTUP
+       ------------------- */
+    function initUI() {
+      if (authContainer) authContainer.style.display = 'none';
+      if (appContainer) appContainer.style.display = 'block';
+
+      ensurePopupMultButtons(); 
+      syncMultiplierUI(currentMultiplier);
+      renderMyHistory();
+      renderGameRecords();
+      renderTrendUI();
+      renderCountdownUI();
+      modeButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-mode') === currentMode));
+    }
+
+    window.addEventListener('load', async () => {
+      // 1. Load Local Data
+      loadBetHistoryFromLocalStorage();
+      modes.forEach(m => loadModeData(m));
+      
+      // 2. Init UI
+      initUI();
+      updateSaldoDisplay();
+
+      // 3. WAJIB: Sync Waktu Server sebelum start mode
+      await syncServerTime();
+
+      // 4. Start Loops
+      startAllModes();
+    });
+
+    function updateSaldoDisplay() {
+      if (!saldoDisplay) return;
+      const saldo = (currentAccountType === 'demo') ? saldoDemo : 0;
+      saldoDisplay.textContent = formatRupiah(saldo);
+    }
+
+  })();
+  </script>
+</body>
+</html>
